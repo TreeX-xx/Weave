@@ -12,7 +12,7 @@ const field = z.string().refine(value => value.length > 0 && value.length <= 512
 const base = { workspacePath: z.string().min(1).optional() }
 const cursor = field.optional()
 const tools = [
-  ['list', '查知识。file 按工程相对路径查受影响需求。', {
+  ['list', '查知识。file 按改动路径查需求。', {
     query: field.optional(), module: field.optional(), file: field.optional(),
     view: z.enum(['topics', 'requirements', 'ideas', 'modules', 'architecture', 'decisions', 'assets', 'retired', 'issues']).optional(), cursor,
   }],

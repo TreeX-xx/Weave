@@ -5,7 +5,7 @@
   "kind": "module",
   "lifecycle": "accepted",
   "created": "2026-10-07",
-  "updated": "2026-12-17T15:59:18.719Z",
+  "updated": "2026-12-17T17:08:52.312Z",
   "moduleState": "implemented",
   "parent": "note://d2499d5b-4ceb-4d46-aa3b-18e5c9b86034/6be08bc0-2ac5-4638-8263-cf9883c7cdae"
 }
@@ -32,6 +32,8 @@ Tool-only clients use the `list` argument to discover the same portable resource
 Public plugin metadata and installation guidance use https://github.com/TreeX-xx/WorkFlowX . The account migration preserves Git history, plugin names, standard identity and original license attribution. Source configuration alone does not prove the new repository has been uploaded or the plugin installed.
 
 [Weave 3.0](../../../mcp/README.md) is the standalone development line. The stdio server keeps the workflowx tool prefix. It delivers short instructions, topic maintenance guidance, a schema and on-demand engineering and Socratic methods. Ordinary conversations require no mode selection. The only project knowledge root is .weave/ in the active worktree. It holds module descriptions, topics and original materials. A query never creates this tree. Answers are paged and any local cache can be rebuilt. [Server](../../../mcp/server.mjs) · [Topic schema](../../../mcp/topic.schema.json) · [Index](../../../mcp/index.mjs)
+
+Both the initialization text and the tool description name socratesX and engineeringX. Fetch the former for design discussion and challenges, the latter before multi-path, cross-module or risky work. Each fits one page so the decision boundary and self-review remain visible on first read. Simple edits still follow the short default. This routing depends on client and model behavior.
 
 Changing worktrees invalidates pending edits, reads and cursors. A write requires a session-bound preview. Full replacement requires a complete read of the Topic. For a verification result, read the individual check before running the test. Preview with its reference, actual method and result. The server checks the Topic and declared inputs again at submission. It cannot verify that the caller ran a command. When the host explicitly sets WORKFLOWX_NOTE_ACCESS to evidence for a fixed WORKFLOWX_WORKSPACE_ROOT, its only write grant covers individual verification results on existing confirmed topics. The agent must still honor a request to skip saving. Capture mode only adds a draft idea or confirmed decision in the selected module. Original materials are append-only. Read-only service connections cannot write. Single-file commits do not cover cross-file changes or guarantee exclusion of outside editors. [Editor](../../../mcp/editor.mjs) · [Round-trip and isolation checks](../../../mcp/test.mjs)
 

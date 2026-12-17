@@ -78,11 +78,22 @@ test('standalone MCP discovers concise methods without mode commands or project 
   assert(tokens(instructions) + tokens(core) <= 400)
   const { resources } = await client.listResources()
   assert.deepEqual((await call('rule', { resource: 'list' })).resources, resources.map(r => r.name))
+  const methods = ['socratesX', 'engineeringX']
+  for (const name of methods) {
+    assert(instructions.includes(name), 'Initialization must identify ' + name)
+    assert(core.find(t => t.name === 'workflowx_read').description.includes(name), 'Tool-only discovery of ' + name)
+    assert(resources.some(r => r.name === name))
+    assert(!instructions.includes('# ' + name), 'No full method at initialization')
+  }
   for (const { uri, name } of resources) {
     const original = (await client.readResource({ uri })).contents[0].text
     let cursor, text = ''
     do {
       const r = await call('rule', { resource: name, cursor })
+      if (methods.includes(name)) {
+        assert.equal(r.next, undefined, name + ' must include its final checks on the first page')
+        assert(tokens(r) <= 200)
+      }
       text += r.text
       cursor = r.next
     } while (cursor)

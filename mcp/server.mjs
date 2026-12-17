@@ -21,12 +21,12 @@ const pager = pages()
 const notes = noteTools(server)
 if (notes.workbench) resources.push({ name: 'blueprint', uri: blueprintIndex, mimeType: 'application/json' })
 const tools = [{
-  name: 'workflowx_read', description: '按需取 engineeringX、socratesX、knowledge 或 list。',
+  name: 'workflowx_read', description: '读 socratesX、engineeringX、knowledge 或 list。',
   parameters: z.object({ resource: z.string().min(1).max(512).optional(), cursor: z.string().max(64).optional() }).strict(),
   call({ resource = 'instructions', cursor }) {
     const key = resource.startsWith(prefix) ? resource.slice(prefix.length) : resource
     if (key === 'list') return { resources: Object.keys(documents) }
-    if (!Object.hasOwn(documents, key)) throw new Error('Unknown resource. Use list to inspect available rules.')
+    if (!Object.hasOwn(documents, key)) throw new Error('Unknown resource. Read instructions for Weave guidance, or list for current resources.')
     return pager.text(key, cursor, {}, documents[key])
   },
 }, ...notes.definitions]
