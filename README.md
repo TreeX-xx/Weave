@@ -1,27 +1,36 @@
-[English](README.en.md)
-
 # 脉络 Weave
 
-一个通过 MCP 维护工程知识的工作流。把需求、局部设计、决策和验收依据保留在项目自己的 Markdown 里。下次打开会话，可以查到当时的取舍、当前实现和仍待验证的部分。
+[English](README.en.md) · [接入指南](mcp/README.md) · [MIT](LICENSE)
 
-## 试用 2.0 开发版
+脉络是一个让 AI 助手跨会话接着做项目的 MCP 服务。需求、设计取舍、资料和验收结果都保存在项目的 Markdown 文件里。
 
-使用 Node.js 22.13 或更新版本，在本仓库执行以下命令。
+> 接着做上次的弱网重连。还有哪种情况没测？
 
-    npm ci --prefix mcp
-    npm run build --prefix mcp
-    npm test --prefix mcp
+助手可以从原需求查到，授权有效时恢复会话已经测过，断网期间撤销授权还没测。补测后，它可以把结果写回对应条件。下次实现或共用规则发生变化时，脉络会标出需要复核的结果。
 
-将生成的 mcp/dist/workflowx-mcp.cjs 作为单个 stdio 服务运行。客户端只需接入 MCP，按需读取讨论方法与工程标准。无需额外的 Skill 安装、Hook 或模式指令。建议在独立工作树先用只读权限试用。
+## 在项目里怎么放
 
-[配置、示例、工作树授权与限制](mcp/README.md) · [Topic 字段](mcp/topic.schema.json) · [维护规则](mcp/knowledge.md)
+```text
+.weave/
+  module.md                 项目入口
+  network/
+    module.md               远程连接模块
+    reconnect.md            重连需求、设计和验收
+    assets/
+      interview.txt         访谈原件
+```
 
-## 使用范围
+每个模块就近保存资料。其他主题引用同一份原件，想法被采纳后可以在原文里继续完善。
 
-- 模块和主题共用 .agents/knowledge/。需求保留自己的验收条件，局部架构和决策可独立定位。每个模块的 assets/ 统一保管资料。
-- 同一份想法可以原地转为需求。工具校验提交前读取的版本，变更先预览，获准后提交。打开或查询项目不创建知识文件。
-- 本分支用于独立验证。正式 JanusX 与蓝图尚未切换到新结构。请保留旧 Note，项目负责人自行决定何时重整。
+## 试用 3.0 开发版
 
-使用已发布的 WorkflowX 1.1.0 或维护旧版受管工程时，请参考 [1.1.0 说明](https://github.com/TreeX-xx/WorkFlowX/tree/1e281937114639dfe1f0dda3ab69cc3323f6155a) 和 [发行版本](https://github.com/TreeX-xx/WorkFlowX/releases)。仓库自身的历史资料和维护脚本仍使用原有规范。
+在本仓库根目录使用 Node.js 22.13 或更新版本构建。
 
-[MIT License](LICENSE)
+```sh
+npm ci --prefix mcp
+npm run build --prefix mcp
+```
+
+在支持 stdio MCP 的客户端里配置 `node`，参数填生成的 `mcp/dist/workflowx-mcp.cjs` 的绝对路径。[只读配置示例](mcp/README.md#运行)介绍了如何绑定项目。无需另装 Skill 或 Hook。
+
+只读查询不会创建文件。开启写入后，先预览差异，获准再提交。3.0 目前供独立试用，JanusX 与蓝图仍使用 [WorkflowX 1.1.0](https://github.com/TreeX-xx/WorkFlowX/tree/1e281937114639dfe1f0dda3ab69cc3323f6155a)。

@@ -5,7 +5,7 @@ import { createIndex } from './index.mjs'
 import { editor } from './editor.mjs'
 import { context, read, search, summary, versionOf } from './query.mjs'
 import { workspace, knowledge } from './files.mjs'
-import { pages } from './pages.mjs'
+import { pages, tokens } from './pages.mjs'
 
 const field = z.string().refine(value => value.length > 0 && value.length <= 512, 'Expected 1–512 characters.')
 const base = { workspacePath: z.string().min(1).optional() }
@@ -18,14 +18,17 @@ const tools = [
   ['read', '读 id、id#section/键、id#条件或资料路径。原参数加 cursor=next 续读。', { ref: field, cursor }],
   ['context', '查主题归属、引用、章节和各项验证，或原件使用者。', { ref: field, cursor }],
   ['init', '用 name 预览项目入口。获准后只传 previewId 提交。', { name: field.optional(), previewId: field.optional() }],
-  ['write', '先查重。path 为项目相对路径，text 为全文。修改先读完原文并传 expectedHash。获准后用相同 path 和 previewId 提交。', {
-    path: field, text: z.string().optional(), expectedHash: field.optional(), previewId: field.optional(),
+  ['write', '预览单项验证用 ref、method、result，须先读 id#条件再实测。全文用项目相对 path、text，修改先读完并传 expectedHash。核对获准后只用 path 和 previewId 提交。', {
+    path: field.optional(), text: z.string().optional(), expectedHash: field.optional(), previewId: field.optional(),
+    ref: field.optional(), method: field.optional(), result: z.enum(['pass', 'fail']).optional(),
   }],
 ]
 
 export function noteTools(server) {
   const access = process.env.WORKFLOWX_NOTE_ROLE === 'worker' ? 'read-only' : process.env.WORKFLOWX_NOTE_ACCESS ?? 'read-write'
-  if (!['read-only', 'read-write', 'capture'].includes(access)) throw new Error('Unknown WORKFLOWX_NOTE_ACCESS.')
+  if (!['read-only', 'read-write', 'capture', 'evidence'].includes(access)) throw new Error('Unknown WORKFLOWX_NOTE_ACCESS.')
+  const evidenceOnly = access === 'evidence'
+  if (evidenceOnly && !process.env.WORKFLOWX_WORKSPACE_ROOT) throw new Error('Evidence requires a fixed WORKFLOWX_WORKSPACE_ROOT.')
   const scope = process.env.WEAVE_MODULE
   if (access === 'capture' && !scope) throw new Error('Capture requires WEAVE_MODULE.')
   // A switch or revocation invalidates every old read receipt, cursor and pending preview.
@@ -48,7 +51,7 @@ export function noteTools(server) {
     if (op === 'init' || op === 'write') {
       const path = op === 'init' ? knowledge + '/module.md' : input.path
       if (input.previewId) {
-        if (input.text !== undefined || input.name !== undefined || input.expectedHash !== undefined)
+        if (Object.keys(input).some(k => k !== 'previewId' && k !== 'path'))
           throw new Error('Do not change an approved preview.')
         return edits.apply(input.previewId, op, path)
       }
@@ -59,6 +62,8 @@ export function noteTools(server) {
       const preview = edits.prepare(index.scan(), change, op)
       if (preview.status !== 'preview') return preview
       const { before, after, ...meta } = preview
+      if (input.ref && before.length + after.length <= 512 && tokens({ ...preview, truncated: false }) <= 200)
+        return { ...preview, truncated: false }
       const clip = s => Array.from(s.slice(0, 161)).slice(0, 80).join('')
       const truncated = before !== clip(before) || after !== clip(after)
       return { ...meta, before: clip(before), after: clip(after), truncated, fullDiff: truncated ? 'preview/' + meta.previewId : undefined }
@@ -85,11 +90,17 @@ export function noteTools(server) {
     const { text, ...meta } = result
     const response = page.text(JSON.stringify([op, ref, versionOf(result)]), cursor, meta, text)
     if (result.path && !response.next) edits.read(result.path, result.hash)
+    if (result.basis && !response.next) edits.checked(ref, project.topics.get(ref.split('#')[0]).path, result)
     return response
   }
   return tools.flatMap(([op, description, fields]) => {
     const mutation = op === 'init' || op === 'write'
-    if (mutation && (access === 'read-only' || op === 'init' && access === 'capture')) return []
+    if (mutation && (access === 'read-only' || op === 'init' && access !== 'read-write')) return []
+    if (op === 'write' && evidenceOnly) {
+      description = '本项目已授权自动记录开发任务的实测结果。先读 id#条件再实测，用 ref、method、result 预览。核对后直接用 path 和 previewId 提交并读回。只讨论或拒绝保存时不写。'
+      const { path, previewId, ref, method, result } = fields
+      fields = { path, previewId, ref, method, result }
+    }
     const parameters = z.object({ ...base, ...fields }).strict()
     return [{
       name: 'workflowx_note_' + op, description, parameters, mutation,

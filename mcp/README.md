@@ -1,4 +1,4 @@
-# 脉络 Weave · MCP 2.0.0-alpha.1
+# 脉络 Weave · MCP 3.0.0-alpha.1
 
 这是独立试用版。用自然语言讨论项目、确认取舍、修改工程或回顾想法。短规则随 MCP 初始化下发，详细方法按需取用。客户端决定是否把说明交给模型，服务端不使用 Hook，不能保证模型每次都调用。当前 JanusX 发布版仍锁定 WorkflowX 1.1.0。请保留其现有配置。
 
@@ -31,6 +31,7 @@
 
 - WORKFLOWX_WORKSPACE_ROOT 显式限定单个项目。否则每次调用向客户端核对 roots，多根时用 workspacePath 选中一个。客户端不提供 roots 时使用启动目录。切换项目、撤销授权或重连后需重新读取、预览。
 - WORKFLOWX_NOTE_ACCESS 设为 read-only 时不提供写入和初始化。委派角色 worker 同样只读。默认 read-write 允许在本工作树预览和提交单个文件，客户端仍需按用户授权审批。授权不等于要求保存。
+- 仅想让助手把已执行的验收写回现有需求时，将 WORKFLOWX_NOTE_ACCESS 设为 evidence，并用 WORKFLOWX_WORKSPACE_ROOT 固定项目。这个选项明确授予助手核对预览后提交单项结果的权限。服务只接受已确认主题的现有条件，禁止初始化、改写全文和归档。用户当次要求不保存时，助手仍须遵守。MCP 无法代替客户端审批，也不能限制其他文件工具。
 - 仅在需要受限采集时设置 capture，同时指定 WEAVE_MODULE 为已确认的模块 ID。必须先检索，在该模块目录最多新建一篇想法草稿或已确认的决策，不能覆盖旧文档、初始化或归档原件。每次新建需要重新检索。客户端的文件工具权限仍由宿主管理。
 - 默认增量索引仅驻留在连接内。可选 WEAVE_CACHE_DIR 指向工作树外、仅供当前用户访问的已有绝对目录，按工作树复用 SQLite 索引。缓存包含元数据和检索词，按项目资料保管。停止服务后可清除并重建。未指定时没有缓存文件。
 
@@ -39,12 +40,22 @@
 1. 开空项目先用 workflowx_note_list 查看。需要建立项目入口时，用 workflowx_note_init 传 name 预览，获准后只传返回的 previewId 提交。已有新结构的工作树可以直接读取。
 2. 通过 workflowx_note_list 传 query 检索，选填 module 作为排序提示。没有关键词时可浏览 view 与指定模块的直属项。列表最多三项、300 个 o200k_base Token。需要继续时沿用原参数并传 cursor 为上一页的 next。issues 提示未归属、来源或结构问题。
 3. 用 workflowx_note_read 读取 ref。主题 ID 对应完整 Markdown，id#section/键 指向局部架构或决策，id#条件键 指向验收条件，资料使用项目相对路径。workflowx_note_context 返回归属、关系、检查状态和引用者。正文、上下文和规则每页最多 200 Token，串接 text 后再解析上下文 JSON。
-4. 先查重。用 workflowx_note_write 传 path 和 text 预览完整新文件。修改时必须先在同一连接读完主题原文，并把 hash 作为 expectedHash。标题、章节和条件保留稳定键。预览被缩短时用 read 读取 fullDiff。核对后再用相同 path 和 previewId 提交。预览本身不落盘。
+4. 先查重。用 workflowx_note_write 传 path 和 text 预览完整新文件。修改全文时必须先在同一连接读完主题原文，并把 hash 作为 expectedHash。标题、章节和条件保留稳定键。预览被缩短时用 read 读取 fullDiff。核对后再用相同 path 和 previewId 提交。预览本身不落盘。
 5. 成功返回 applied。内容未变返回 unchanged，相同资料返回 reused。断连或写入结果不明时先重读并核对版本，避免重复创建。单文件提交使用同目录临时文件与互斥锁，外部编辑器不受锁约束。若进程中断留下 .weave.lock，先确认没有活跃写入并核对原件，再由维护者清理。当前不支持跨文件事务、移动或删除。
+
+### 换会话补验
+
+关键词检索的首项如有未测条件，untested 指向其中一条。用 context 查全量状态。实现改完后，在当前连接读完要验证的条件，如 return#restore。实际运行检查后，向 workflowx_note_write 传入以下三项即可预览。
+
+~~~json
+{ "ref": "return#restore", "method": "进入子模块后返回，核对之前选中的节点与缩放", "result": "pass" }
+~~~
+
+这里的步骤只演示参数。result 必须反映实际检查的 pass 或 fail。服务按读取时的输入生成依据，只修改该条件的 proof。获准后仅传预览返回的 path 和 previewId 提交，再读回核对。检查前后若原文、规则或输入已变，重新读取并实测。没有运行的项目保持待验证。引用原有报告用全文编辑。
 
 ### 主题示例
 
-文件 .agents/knowledge/navigation/module.md 声明模块，普通目录只分组。
+文件 .weave/navigation/module.md 声明模块，普通目录只分组。
 
 ~~~markdown
 ---
@@ -57,7 +68,7 @@ state: confirmed
 管理模块切换、浏览历史与视口恢复。
 ~~~
 
-文件 .agents/knowledge/navigation/return.md 在同一主题里维护多种信息。
+文件 .weave/navigation/return.md 在同一主题里维护多种信息。
 
 ~~~markdown
 ---
@@ -83,6 +94,6 @@ checks:
 
 用 return#restore 读取检查，用 return#section/history 和 return#section/precedence 读章节。检查原文、共同规则和输入文件确定依据，报告只支持按 cases[at].result 寻址的 JSON。服务不执行资料中的命令。手工结果由提交者如实提供。
 
-原件放在模块 assets/ 下，整棵子树都作为资料处理。只读文本与归档接受 UTF-8 Markdown、纯文本和 JSON，单文件最多 2 MiB。扫描原件和核对输入文件限 32 MiB。输入为项目内普通相对路径，拒绝符号链接、硬链接、隐藏目录与越界路径。相同内容复用已有版本，冲突版本需另存新路径。原有 .agents/notes/ 不会自动读写或迁移。
+原件放在模块 assets/ 下，整棵子树都作为资料处理。只读文本与归档接受 UTF-8 Markdown、纯文本和 JSON，单文件最多 2 MiB。扫描原件和核对输入文件限 32 MiB。输入为项目内普通相对路径，除根目录 .weave/ 外拒绝隐藏目录，同时拒绝符号链接、硬链接与越界路径。相同内容复用已有版本，冲突版本需另存新路径。原有 .agents/notes/ 不会自动读写或迁移。
 
 完整字段见 [Topic 结构](topic.schema.json)，维护规则见 [knowledge](knowledge.md)。通过 workflowx_read 可按需读取 engineeringX、socratesX、knowledge 和 topic.schema.json。list 列出可用资源。单页预算只限制工具返回，客户端自行注入的描述、重复历史和源码读取另计。

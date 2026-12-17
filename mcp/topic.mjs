@@ -1,4 +1,5 @@
 // Note: .agents/notes/distribution/module.md
+import { isDeepStrictEqual } from 'node:util'
 import Ajv from 'ajv'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { parseDocument } from 'yaml'
@@ -47,11 +48,41 @@ export function terms(text) {
   return [...tokens]
 }
 
-export function topic(path, raw) {
+function frontMatter(raw) {
   const header = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n(?:[ \t]*\r?\n)*# ([^\r\n]+)(?:\r?\n|$)/.exec(raw)
   if (!header || !header[2].trim()) throw new Error('Expected YAML front matter and a # title.')
   const doc = parseDocument(header[1], { uniqueKeys: true, schema: 'core', prettyErrors: false })
   if (doc.errors.length || doc.warnings.length) throw new Error('Invalid YAML or unsupported tag.')
+  return { header, doc }
+}
+
+// Splice one proof only. Re-serializing the entire YAML would change unrelated comments and formatting.
+export function withProof(raw, key, proof) {
+  const { header, doc } = frontMatter(raw)
+  const target = doc.getIn(['checks', key], true)
+  const expected = doc.toJS({ maxAliasCount: 0 })
+  if (isDeepStrictEqual(expected.checks[key].proof, proof)) return raw
+  expected.checks[key].proof = proof
+  const pair = target.items.find(p => p.key.value === 'proof')
+  const start = (pair ?? target.items[0]).key.range[0]
+  const end = pair ? pair.value.range[1] : start
+  const yaml = header[1]
+  const eol = raw[raw.indexOf('\n') - 1] === '\r' ? '\r\n' : '\n'
+  const indent = yaml.slice(yaml.lastIndexOf('\n', start) + 1, start)
+  if (!target.flow && !/^ *$/.test(indent)) throw new Error('Use a full Topic edit for a complex YAML key.')
+  const child = eol + indent + '  '
+  const value = target.flow ? 'proof: ' + JSON.stringify(proof)
+    : 'proof:' + child + 'basis: ' + proof.basis + child + 'method: ' + JSON.stringify(proof.method) + child + 'result: ' + proof.result
+  const separator = pair ? (yaml[end - 1] === '\n' ? eol : '') : target.flow ? ', ' : eol + indent
+  const offset = raw.indexOf('\n') + 1
+  const next = raw.slice(0, offset + start) + value + separator + raw.slice(offset + end)
+  if (!isDeepStrictEqual(frontMatter(next).doc.toJS({ maxAliasCount: 0 }), expected))
+    throw new Error('Unable to preserve unrelated fields. Review the full Topic.')
+  return next
+}
+
+export function topic(path, raw) {
+  const { header, doc } = frontMatter(raw)
   const meta = doc.toJS({ maxAliasCount: 0 })
   if (!validate(meta)) {
     const issue = validate.errors[0]

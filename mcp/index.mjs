@@ -13,7 +13,7 @@ function diskCache(root, key) {
   const stat = lstatSync(dir)
   if (!stat.isDirectory() || (process.platform !== 'win32' && (stat.uid !== process.getuid() || (stat.mode & 0o077))))
     throw new Error('Use an owner-only cache directory.')
-  const location = join(dir, sha('weave-index-2\n' + key) + '.sqlite')
+  const location = join(dir, sha('weave-index-3\n' + knowledge + '\n' + key) + '.sqlite')
   const existing = lstatSync(location, { throwIfNoEntry: false })
   if (existing && (!existing.isFile() || existing.nlink !== 1)) throw new Error('Invalid index cache.')
   const sqlite = process.getBuiltinModule('node:sqlite')

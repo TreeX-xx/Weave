@@ -14,7 +14,7 @@ import { tokens } from './pages.mjs'
 import { topic } from './topic.mjs'
 import { search } from './query.mjs'
 
-const tree = '.agents/knowledge/'
+const tree = '.weave/'
 const entry = join(import.meta.dirname, 'dist/workflowx-mcp.cjs')
 const markdown = (fields, body) => '---\n' + fields + '\n---\n# ' + body + '\n'
 const mod = id => markdown('id: ' + id + '\nrole: module\nstate: confirmed', id)
@@ -96,7 +96,27 @@ test('standalone MCP discovers concise methods without mode commands or project 
   assert.deepEqual(await readdir(root), [])
   assert.equal((await call('init', { previewId: preview.previewId })).status, 'applied')
   assert.equal((await call('list', { view: 'modules' })).items[0].ref, 'project')
+  assert.deepEqual(await readdir(root), ['.weave'])
+  assert.deepEqual(await readdir(join(root, '.weave')), ['module.md'])
+})
+
+test('only .weave owns project knowledge, including in projects with other agent files', async t => {
+  const { root, put, connect } = await setup(t)
+  const other = ['.agents', 'knowledge', 'module.md'].join('/')
+  await put(other, mod('project'))
+  const { call, save } = await connect()
+  assert.deepEqual((await call('list')).items, [])
+  await assert.rejects(call('read', { ref: 'project' }), /Unknown/)
+  await assert.rejects(save(other, mod('other')), /Invalid project path/)
+  const { previewId } = await call('init', { name: 'Real project' })
+  assert.equal((await call('init', { previewId })).path, tree + 'module.md')
+  assert.equal((await call('list')).items[0].title, 'Real project')
+  assert.equal(await readFile(join(root, other), 'utf8'), mod('project'))
   assert.deepEqual(await readdir(join(root, '.agents')), ['knowledge'])
+  await rename(join(root, '.weave'), join(root, 'unrelated'))
+  await symlink(join(root, 'unrelated'), join(root, '.weave'))
+  await assert.rejects(call('list'), /Unsafe directory/)
+  await assert.rejects(save(file, idea), /Unsafe directory/)
 })
 
 test('read a mixed Topic, preserve Markdown and address only real root-level Sections', async t => {
@@ -217,6 +237,116 @@ test('proof freshness is per check, unrelated prose does not invalidate a result
   assert.equal((await check()).status, 'stale')
   await put(tree + 'nav/policy.md', rule.replace('state: confirmed', 'state: confirmed\nrules: [policy]'))
   assert.equal((await check()).status, 'unknown')
+})
+
+test('a fresh session discovers and records a missing check without rewriting the Topic', async t => {
+  const { root, put, connect } = await setup(t)
+  const path = tree + 'network/reconnect.md'
+  await put(tree + 'network/module.md', mod('network'))
+  await put('src/reconnect.js', 'v1')
+  const header = ['id: reconnect', 'role: requirement', 'state: confirmed', 'inputs: [src/reconnect.js]', 'checks:',
+    '  resume: {expect: "恢复"} # keep the inline check', '  revoked:', '    expect: 重新配对 # keep this comment']
+  const raw = '\uFEFF' + markdown(header.join('\n'), '弱网重连\n\n保留说明。').replaceAll('\n', '\r\n')
+  await put(path, raw)
+  const a = await connect()
+  const resume = { ref: 'reconnect#resume', method: 'run "valid" # 1', result: 'pass' }
+  const record = async (client, input) => {
+    await client.all(input.ref)
+    const plan = await client.call('write', input)
+    assert.equal(plan.path, path)
+    assert.equal(plan.status, 'preview')
+    assert.equal((await client.call('write', { path, previewId: plan.previewId })).status, 'applied')
+  }
+  await record(a, resume)
+  const first = await readFile(join(root, path), 'utf8')
+  assert.equal(first.replace(/proof: \{.*?\}, /, ''), raw)
+  const b = await connect()
+  const ref = 'reconnect#revoked'
+  const missing = { ref, method: 'run revoked', result: 'fail' }
+  assert.equal((await b.call('list', { query: '弱网重连' })).items[0].untested, ref)
+  const statuses = async client => JSON.parse((await client.all('reconnect', 'context')).text).checks.map(c => c.status)
+  assert.deepEqual(await statuses(b), ['pass', 'untested'])
+  await assert.rejects(b.call('write', missing), /Read the current/)
+  await record(b, missing)
+  assert.deepEqual(await statuses(b), ['pass', 'fail'])
+  const corrected = { ...missing, result: 'pass' }
+  await record(b, corrected)
+  const c = await connect()
+  assert.deepEqual(await statuses(c), ['pass', 'pass'])
+  assert.equal((await c.call('list', { query: '弱网重连' })).items[0].untested, undefined)
+  const final = await readFile(join(root, path), 'utf8')
+  assert.equal(final.replace(/    proof:\r\n      basis: [a-f0-9]{64}\r\n      method: "run revoked"\r\n      result: pass\r\n/, ''), first)
+  await c.all(ref)
+  assert.equal((await c.call('write', corrected)).status, 'unchanged')
+  await assert.rejects(c.save(path, final + 'extra', sha(final)), /complete current/)
+  await put('src/reconnect.js', 'v2')
+  assert.deepEqual(await statuses(c), ['stale', 'stale'])
+})
+
+test('reject evidence for stale, partially read or unauthorized checks, including changes after preview', async t => {
+  const { root, put, connect } = await setup(t)
+  const path = tree + 'nav/r.md'
+  const file = join(root, path)
+  await put(tree + 'nav/module.md', mod('nav'))
+  await put('app.js', '1')
+  const before = markdown('id: r\nstate: confirmed\ninputs: [app.js]\nchecks:\n  valid:\n    expect: ' + '恢复'.repeat(135), '重连')
+  await put(path, before)
+  const a = await connect()
+  const ref = 'r#valid', input = { ref, method: 'test', result: 'pass' }
+  assert.ok((await a.call('read', { ref })).next)
+  await assert.rejects(a.call('write', input), /Read the current/)
+  await a.all(ref)
+  await assert.rejects(a.call('write', { ...input, text: before }), /only ref/)
+  await assert.rejects(a.call('write', { ...input, result: 'unknown' }), /parameters/)
+  await put('app.js', '2')
+  await assert.rejects(a.call('write', input), /Inputs changed/)
+  await a.all(ref)
+  const { previewId, truncated, after } = await a.call('write', input)
+  assert.equal(truncated, false)
+  assert.match(after, /result: pass/)
+  await assert.rejects(a.call('write', { previewId, path, ...input }), /approved preview/)
+  await put('app.js', '3')
+  await assert.rejects(a.call('write', { previewId, path }), /stale evidence/)
+  assert.equal(await readFile(file, 'utf8'), before)
+  await a.all(ref)
+  await put(path, before + 'changed')
+  await assert.rejects(a.call('write', input), /Read the current/)
+  for (const access of ['capture', 'read-only']) {
+    const client = await connect({ WORKFLOWX_NOTE_ACCESS: access, WEAVE_MODULE: 'nav' })
+    await client.all(ref)
+    await assert.rejects(client.call('write', input), /access|unavailable/)
+  }
+  await put(path, before.replace('confirmed', 'draft'))
+  await a.all(ref)
+  await assert.rejects(a.call('write', input), /Read the current/)
+})
+
+test('a fixed project can authorize evidence without granting full writes or initialization', async t => {
+  const { root, put, connect } = await setup(t)
+  const path = tree + 'nav/r.md'
+  const raw = markdown('id: reconnect\nstate: confirmed\nchecks:\n  valid: {expect: 恢复}', '重连')
+  await put(tree + 'nav/module.md', mod('nav'))
+  await put(path, raw)
+  const env = { WORKFLOWX_WORKSPACE_ROOT: root, WORKFLOWX_NOTE_ACCESS: 'evidence' }
+  const c = await connect(env)
+  const { tools } = await c.client.listTools()
+  const write = tools.find(tool => tool.name === 'workflowx_note_write')
+  assert.match(write.description, /已授权/)
+  assert(!Object.hasOwn(write.inputSchema.properties, 'text'))
+  await assert.rejects(c.call('init', { name: 'x' }), /unavailable/)
+  await assert.rejects(c.save(file, idea), /parameters/)
+  await assert.rejects(c.save(tree + 'nav/assets/a.txt', 'a'), /parameters/)
+  await assert.rejects(c.save(path, raw + 'change', (await c.all('reconnect')).hash), /parameters/)
+  const ref = 'reconnect#valid'
+  await c.all(ref)
+  const plan = await c.call('write', { ref, method: 'test', result: 'pass' })
+  assert.equal(await readFile(join(root, path), 'utf8'), raw)
+  const other = await connect(env)
+  await assert.rejects(other.call('write', { path, previewId: plan.previewId }), /preview/)
+  await c.call('write', { path, previewId: plan.previewId })
+  assert.equal((await other.all(ref)).status, 'pass')
+  const worker = await connect({ ...env, WORKFLOWX_NOTE_ROLE: 'worker' })
+  assert((await worker.client.listTools()).tools.every(t => t.annotations.readOnlyHint))
 })
 
 test('authorization is enforced inside the service, including hidden operations and capture scope', async t => {

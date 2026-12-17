@@ -2,8 +2,8 @@
 import { randomUUID } from 'node:crypto'
 import { closeSync, fsyncSync, linkSync, openSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
-import { bytes, directory, fileInfo, isAsset, knowledge, markdownLimit, parts, sha } from './files.mjs'
-import { references, topic } from './topic.mjs'
+import { bytes, directory, fileInfo, isAsset, knowledge, markdownLimit, original, parts, sha } from './files.mjs'
+import { references, topic, withProof } from './topic.mjs'
 import { observation } from './checks.mjs'
 
 function precondition(project, path, expectedHash) {
@@ -77,18 +77,37 @@ function commit(index, plan, access, module) {
 }
 
 export function editor(index, access, module) {
-  const reads = new Map(), plans = new Map()
+  const reads = new Map(), checks = new Map(), plans = new Map()
   let queried
   return {
     queried(version) { queried = version },
     read(path, hash) { reads.set(path, hash) },
-    prepare(project, { path, text, expectedHash }, tool) {
+    checked(ref, path, { hash, basis }) { checks.set(ref, { path, hash, basis }) },
+    prepare(project, input, tool) {
+      let { path, text, expectedHash } = input
+      const { ref, method, result } = input
+      if (ref || method || result || access === 'evidence') {
+        if (access !== 'read-write' && access !== 'evidence') throw new Error('Updating a check requires read-write access.')
+        if (!ref || !method?.trim() || !result || path || text !== undefined || expectedHash)
+          throw new Error('Use only ref, method and result for check evidence.')
+        const receipt = checks.get(ref)
+        const [id, key] = ref.split('#')
+        const t = project.topics.get(id)
+        if (!receipt || !t || receipt.path !== t.path || receipt.hash !== t.hash)
+          throw new Error('Read the current id#check on this connection before testing.')
+        const { basis } = observation(project, t, key)
+        if (!basis || basis !== receipt.basis) throw new Error('Inputs changed. Read the check and verify again.')
+        path = t.path
+        expectedHash = t.hash
+        text = withProof(original(project, t), key, { basis, method, result })
+      } else if (expectedHash && reads.get(path) !== expectedHash) {
+        throw new Error('Read the complete current Topic on this connection first.')
+      }
       parts(path)
       if (!path.startsWith(knowledge + '/') || !(isAsset(path) ? /\.(md|txt|json)$/.test(path) : path.endsWith('.md')))
-        throw new Error('Use a Topic .md or an assets/ text file below .agents/knowledge/.')
+        throw new Error('Use a Topic .md or an assets/ text file below ' + knowledge + '/.')
       if (!text || text.includes('\0') || !text.isWellFormed() || Buffer.byteLength(text) > markdownLimit) throw new Error('Invalid or oversized text.')
       if (access === 'capture' && queried !== project.version) throw new Error('Search the selected module before capture.')
-      if (expectedHash && reads.get(path) !== expectedHash) throw new Error('Read the complete current Topic on this connection first.')
       const hash = sha(text)
       if (isAsset(path)) {
         if (access === 'capture') throw new Error('Capture does not archive assets.')
@@ -121,6 +140,7 @@ export function editor(index, access, module) {
       plans.delete(id)
       commit(index, plan, access, module)
       reads.delete(path)
+      for (const [ref, receipt] of checks) if (receipt.path === path) checks.delete(ref)
       queried = undefined
       return { status: 'applied', path, hash: plan.hash }
     },

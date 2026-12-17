@@ -49,6 +49,7 @@ export function pages() {
         const item = describe(row, !items.length)
         if (tokens({ ...response, items: [...items, item], next }) > 300) {
           if (items.length) break
+          delete item.untested
           delete item.input
           delete item.quote
           delete item.at

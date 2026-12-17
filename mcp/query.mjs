@@ -92,7 +92,13 @@ export function summary(project, row, first) {
   const { ref, role, title, module, t, asset } = row
   if (asset) return { ref, module, sha256: asset.hash, users: asset.users.length }
   const item = { ref, title: cut(title, 48), role, module: first || !row.matches ? module : undefined, state: t?.state }
-  if (t && first) Object.assign(item, excerpt(project, row))
+  if (t && first) {
+    Object.assign(item, excerpt(project, row))
+    if (row.matches && !row.section && t.state === 'confirmed' && t.checks) {
+      const pending = Object.keys(t.checks).find(key => !t.checks[key].proof)
+      if (pending) item.untested = ref + '#' + pending
+    }
+  }
   return item
 }
 
@@ -110,7 +116,7 @@ export function context(project, ref) {
   return { path: t.path, title: t.title, module: t.module, role: t.role, state: t.state,
     dependsOn: t.dependsOn, needs: t.needs, rules: t.rules, inputs: t.inputs,
     sections: t.sections.map(s => ({ ref: ref + '#section/' + s.key, title: s.title, kind: s.kind })),
-    checks: Object.keys(t.checks ?? {}).map(k => ({ ref: ref + '#' + k, ...observation(project, t, k) })),
+    checks: Object.keys(t.checks ?? {}).map(k => ({ ref: ref + '#' + k, status: observation(project, t, k).status })),
     sources: t.sources?.map(s => ({ ...s, current: project.assets.get(s.path)?.hash === s.sha256 })),
     usedAsRuleBy: users, neededBy: blocked, issues: project.issues.filter(i => i.path === t.path).map(i => i.error) }
 }

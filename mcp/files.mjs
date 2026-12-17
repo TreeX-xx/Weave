@@ -4,7 +4,7 @@ import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFi
 import { isAbsolute, join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const knowledge = '.agents/knowledge'
+export const knowledge = '.weave'
 export const sha = data => createHash('sha256').update(data).digest('hex')
 export const isAsset = path => path.startsWith(knowledge + '/') && path.includes('/assets/')
 export const markdownLimit = 2 * 1024 * 1024
@@ -29,10 +29,9 @@ export function parts(path) {
   if (!path || /[\\:\x00-\x1f]/.test(path)) throw new Error('Invalid project path.')
   const segments = path.split('/')
   for (const [i, s] of segments.entries()) {
-    if (!s || /[. ]$/.test(s) || (s.startsWith('.') && !(i === 0 && s === '.agents')) ||
+    if (!s || /[. ]$/.test(s) || (s.startsWith('.') && !(i === 0 && s === knowledge)) ||
         /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(s)) throw new Error('Invalid project path.')
   }
-  if (segments[0] === '.agents' && segments[1] !== 'knowledge') throw new Error('Outside the knowledge tree.')
   return segments
 }
 
