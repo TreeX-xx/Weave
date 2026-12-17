@@ -1,101 +1,105 @@
 // Note: .agents/notes/distribution/module.md
-import { lstat, realpath } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { ToolRegistry, toolSchemaToZod } from '@janus-agent/agent-core'
-import { NoteChatEditor, NoteService } from '@janus-agent/harness-node'
-import { registerNoteTools } from '@janus-agent/node-hosts'
+import { z } from 'zod'
+import { RootsListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js'
+import { createIndex } from './index.mjs'
+import { editor } from './editor.mjs'
+import { context, read, search, summary, versionOf } from './query.mjs'
+import { workspace, knowledge } from './files.mjs'
+import { pages } from './pages.mjs'
 
-async function workspace(server, requested, signal) {
-  let paths
-  if (process.env.WORKFLOWX_WORKSPACE_ROOT) paths = [process.env.WORKFLOWX_WORKSPACE_ROOT]
-  else if (server.getClientCapabilities()?.roots) {
-    const { roots } = await server.listRoots({}, { signal, timeout: 5000 })
-    paths = roots.filter(root => root.uri.startsWith('file:')).map(root => fileURLToPath(root.uri))
-  } else paths = [process.cwd()]
-  if (paths.some(path => !isAbsolute(path))) throw new Error('WorkflowX requires absolute workspace roots.')
-  const allowed = [...new Set(await Promise.all(paths.map(path => realpath(path))))]
-  if (requested === undefined && allowed.length === 1) return allowed[0]
-  if (typeof requested === 'string' && isAbsolute(requested)) {
-    const selected = await realpath(requested)
-    if (allowed.includes(selected)) return selected
+const field = z.string().refine(value => value.length > 0 && value.length <= 512, 'Expected 1–512 characters.')
+const base = { workspacePath: z.string().min(1).optional() }
+const cursor = field.optional()
+const tools = [
+  ['list', '查原文与相近记录，最多三项。', {
+    query: field.optional(), module: field.optional(),
+    view: z.enum(['topics', 'requirements', 'ideas', 'modules', 'architecture', 'decisions', 'assets', 'retired', 'issues']).optional(), cursor,
+  }],
+  ['read', '读 id、id#section/键、id#条件或资料路径。原参数加 cursor=next 续读。', { ref: field, cursor }],
+  ['context', '查主题归属、引用、章节和各项验证，或原件使用者。', { ref: field, cursor }],
+  ['init', '用 name 预览项目入口。获准后只传 previewId 提交。', { name: field.optional(), previewId: field.optional() }],
+  ['write', '先查重。path 为项目相对路径，text 为全文。修改先读完原文并传 expectedHash。获准后用相同 path 和 previewId 提交。', {
+    path: field, text: z.string().optional(), expectedHash: field.optional(), previewId: field.optional(),
+  }],
+]
+
+export function noteTools(server) {
+  const access = process.env.WORKFLOWX_NOTE_ROLE === 'worker' ? 'read-only' : process.env.WORKFLOWX_NOTE_ACCESS ?? 'read-write'
+  if (!['read-only', 'read-write', 'capture'].includes(access)) throw new Error('Unknown WORKFLOWX_NOTE_ACCESS.')
+  const scope = process.env.WEAVE_MODULE
+  if (access === 'capture' && !scope) throw new Error('Capture requires WEAVE_MODULE.')
+  // A switch or revocation invalidates every old read receipt, cursor and pending preview.
+  let current
+  function revoke() {
+    current?.index.close()
+    current = undefined
   }
-  throw new Error('Select an authorized workspacePath from the MCP client roots or configure WORKFLOWX_WORKSPACE_ROOT.')
-}
-
-export function createNoteTools(server) {
-  const service = new NoteService()
-  const editor = new NoteChatEditor(service)
-  const registry = new ToolRegistry()
-  registerNoteTools(registry, service, editor)
-  registry.register({
-    name: 'note.context', actionRisk: 'read',
-    description: 'Read selected original Notes and their owning modules. Returns source hashes, paging and directly related URIs.',
-    inputSchema: { type: 'object', properties: { uris: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 16 } }, required: ['uris'], additionalProperties: false },
-    async execute({ uris }, { workspaceRoot }) {
-      const snapshot = await service.readSnapshot(workspaceRoot)
-      const selected = new Set(uris)
-      for (const uri of uris) {
-        const entry = snapshot.entries.find(row => row.uri === uri && row.classification === 'valid')
-        if (entry?.doc?.module) selected.add(entry.doc.module)
-        if (entry?.doc?.parent) selected.add(entry.doc.parent)
+  server.setNotificationHandler(RootsListChangedNotificationSchema, revoke)
+  function session(root) {
+    if (current?.root !== root) {
+      revoke()
+      const index = createIndex(root)
+      current = { root, index, edits: editor(index, access, scope), page: pages() }
+    }
+    return current
+  }
+  function run(op, root, input) {
+    const { index, edits, page } = session(root)
+    if (op === 'init' || op === 'write') {
+      const path = op === 'init' ? knowledge + '/module.md' : input.path
+      if (input.previewId) {
+        if (input.text !== undefined || input.name !== undefined || input.expectedHash !== undefined)
+          throw new Error('Do not change an approved preview.')
+        return edits.apply(input.previewId, op, path)
       }
-      const notes = [], unavailable = []
-      for (const uri of selected) {
-        const entry = snapshot.entries.find(row => row.uri === uri && row.classification === 'valid')
-        if (!entry?.sourceHash) { unavailable.push({ uri, reason: 'Source is absent or invalid' }); continue }
-        notes.push(await editor.readPage(workspaceRoot, uri, { expectedHash: entry.sourceHash, maxChars: Math.min(12000, Math.floor(80000 / selected.size)) }))
-      }
-      if (snapshot.coverage.snapshotHash !== (await service.readSnapshot(workspaceRoot)).coverage.snapshotHash) throw new Error('Note sources changed. Read the context again.')
-      return { notes, unavailable, coverage: snapshot.coverage, relations: snapshot.relations.filter(edge => selected.has(edge.sourceUri) || selected.has(edge.targetUri)), relationBodiesRead: false,
-        continuation: 'For truncated Notes call workflowx_note_read with uri, nextOffset as offset, and the same expectedHash.' }
-    },
+      if (op === 'init' && (!input.name?.trim() || /[\r\n]/.test(input.name))) throw new Error('Provide a project name.')
+      const change = op === 'init'
+        ? { path, text: '---\nid: project\nrole: module\nstate: confirmed\n---\n# ' + input.name.trim() + '\n' }
+        : input
+      const preview = edits.prepare(index.scan(), change, op)
+      if (preview.status !== 'preview') return preview
+      const { before, after, ...meta } = preview
+      const clip = s => Array.from(s.slice(0, 161)).slice(0, 80).join('')
+      const truncated = before !== clip(before) || after !== clip(after)
+      return { ...meta, before: clip(before), after: clip(after), truncated, fullDiff: truncated ? 'preview/' + meta.previewId : undefined }
+    }
+    const project = index.scan()
+    const { ref, cursor, ...params } = input
+    if (op === 'list') {
+      if (scope && !params.module && params.query && project.topics.has(scope)) params.module = scope
+      const rows = search(project, params)
+      const binding = JSON.stringify([op, project.version, params])
+      const response = page.list(binding, cursor, rows, (row, first) => summary(project, row, first), project.issues.length)
+      if (params.query?.trim() && (!scope || params.module === scope)) edits.queried(project.version)
+      return response
+    }
+    if (op === 'context') {
+      const info = context(project, ref)
+      return page.text(JSON.stringify([op, ref, versionOf(info)]), cursor, {}, JSON.stringify(info))
+    }
+    if (ref.startsWith('preview/')) {
+      const diff = edits.diff(project, ref.slice(8))
+      return page.text(JSON.stringify([op, ref, project.version]), cursor, {}, JSON.stringify(diff))
+    }
+    const result = read(project, ref)
+    const { text, ...meta } = result
+    const response = page.text(JSON.stringify([op, ref, versionOf(result)]), cursor, meta, text)
+    if (result.path && !response.next) edits.read(result.path, result.hash)
+    return response
+  }
+  return tools.flatMap(([op, description, fields]) => {
+    const mutation = op === 'init' || op === 'write'
+    if (mutation && (access === 'read-only' || op === 'init' && access === 'capture')) return []
+    const parameters = z.object({ ...base, ...fields }).strict()
+    return [{
+      name: 'workflowx_note_' + op, description, parameters, mutation,
+      async call({ workspacePath, ...input }, signal) {
+        let root
+        try { root = await workspace(server, workspacePath, signal) }
+        catch (e) { revoke(); throw e }
+        signal.throwIfAborted()
+        return run(op, root, input)
+      },
+    }]
   })
-  const available = new Map()
-  for (const tool of registry.list()) {
-    const readOnly = tool.actionRisk === 'read'
-    if (!readOnly && process.env.WORKFLOWX_NOTE_ACCESS === 'read-only') continue
-    const { workspaceId: _id, ...properties } = tool.inputSchema.properties
-    const name = 'workflowx_' + tool.name.replace('.', '_')
-    const schema = { ...tool.inputSchema, properties: { ...properties, workspacePath: { type: 'string', description: 'One of the authorized absolute workspace roots. Optional for a single project.' } },
-      required: (tool.inputSchema.required ?? []).filter(field => field !== 'workspaceId') }
-    available.set(name, { tool: registry.get(tool.name), parameters: toolSchemaToZod(schema), definition: { name,
-      description: tool.description.replaceAll('note.read', 'workflowx_note_read'), inputSchema: schema,
-      annotations: { readOnlyHint: readOnly, destructiveHint: tool.name === 'note.write', openWorldHint: false } } })
-  }
-  return {
-    definitions: [...available.values()].map(entry => entry.definition),
-    async call(name, args, signal) {
-      const entry = available.get(name)
-      if (!entry) throw new Error('Unknown or unavailable WorkflowX Note tool.')
-      if (Object.keys(args).some(key => !Object.hasOwn(entry.definition.inputSchema.properties, key))) throw new Error('Unexpected Note tool argument.')
-      const parsed = entry.parameters.safeParse(args)
-      if (!parsed.success) throw new Error(parsed.error.issues.map(issue => (issue.path.join('.') || 'arguments') + ': ' + issue.message).join('\n'))
-      const { workspacePath, ...input } = parsed.data
-      const root = await workspace(server, workspacePath, signal)
-      // A symlinked identity or state directory cannot grant access to a different checkout.
-      for (const rel of ['.agents', '.agents/harness.json', '.agents/notes', '.agents/.local']) {
-        const path = join(root, rel)
-        try { if ((await lstat(path)).isSymbolicLink()) throw new Error('The Note repository must stay inside the bound checkout.') }
-        catch (error) { if (error.code !== 'ENOENT') throw error }
-      }
-      if (name !== 'workflowx_note_init') {
-        const identity = await lstat(join(root, '.agents/harness.json')).catch(error => {
-          if (error.code === 'ENOENT') return null
-          throw error
-        })
-        if (!identity) {
-          if (name === 'workflowx_note_list') return { content: [{ type: 'text', text: JSON.stringify({ status: 'uninitialized', notes: [] }) }] }
-          throw new Error('Project Note identity is missing. Use workflowx_note_init to preview initialization.')
-        }
-      }
-      if (name === 'workflowx_note_write' && process.env.WORKFLOWX_NOTE_ROLE === 'worker') {
-        const snapshot = await service.readSnapshot(root)
-        const tasks = new Set(snapshot.entries.filter(row => row.doc?.kind === 'task').map(row => row.uri))
-        if (input.operations.some(op => op.kind === 'task' || tasks.has(op.uri))) throw new Error('Task documents are read-only for delegated Workers.')
-      }
-      const value = await entry.tool.execute({ ...input, workspaceId: root }, { workspaceId: root, workspaceRoot: root, signal })
-      return { content: [{ type: 'text', text: JSON.stringify(value) }] }
-    },
-  }
 }

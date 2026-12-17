@@ -1,108 +1,359 @@
+// Note: .agents/notes/distribution/module.md
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
 import { test } from 'node:test'
-import { ListRootsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
+import { realpath, mkdtemp, mkdir, readFile, readdir, rm, stat, symlink, writeFile, rename, unlink } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { ListRootsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
+import { createIndex } from './index.mjs'
+import { sha } from './files.mjs'
+import { tokens } from './pages.mjs'
+import { topic } from './topic.mjs'
+import { search } from './query.mjs'
 
-test('a clean checkout can read every packaged rule without installing skills or JanusX', async () => {
-  const cwd = await mkdtemp(join(tmpdir(), 'workflowx-mcp-'))
-  const client = new Client({ name: 'release-check', version: '1' })
-  try {
-    await client.connect(new StdioClientTransport({ command: process.execPath, args: [fileURLToPath(new URL('./dist/workflowx-mcp.cjs', import.meta.url))], cwd }))
-    assert.match(client.getInstructions(), /defaults to xdo/)
-    const { resources } = await client.listResources()
-    const names = resources.map(resource => resource.name)
-    for (const name of ['skills/noteX/templates/decision.md', 'skills/proseX/SKILL.md', 'standards/harness-note/2/note.schema.json']) assert.ok(names.includes(name), name)
-    for (const { uri } of resources) assert.ok((await client.readResource({ uri })).contents[0].text.length)
-    const index = await client.callTool({ name: 'workflowx_read', arguments: { resource: 'list' } })
-    assert.deepEqual(index.content[0].text.split('\n'), names.toSorted())
-    const { content } = await client.callTool({ name: 'workflowx_read', arguments: {} })
-    assert.ok(names.includes('AGENTS.md') && names.includes('.codex/agents/coderX.toml') && names.includes('.claude/agents/evaluatorX.md'))
-    assert.match(content.map(row => row.text).join('\n'), /self-review/)
-    for (const runtime of ['.codex', '.claude']) {
-      const chapter = await client.callTool({ name: 'workflowx_read', arguments: { resource: runtime + '/skills/engineeringX/SKILL.md' } })
-      assert.match(chapter.content[0].text, /self-review/)
+const tree = '.agents/knowledge/'
+const entry = join(import.meta.dirname, 'dist/workflowx-mcp.cjs')
+const markdown = (fields, body) => '---\n' + fields + '\n---\n# ' + body + '\n'
+const mod = id => markdown('id: ' + id + '\nrole: module\nstate: confirmed', id)
+const idea = markdown('id: center\nrole: idea', '窄窗口自动居中\n\n等有 17 份有效录屏后再评估。')
+const file = tree + 'nav/center.md'
+
+async function setup(t) {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'weave-')))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const root = join(dir, 'project')
+  await mkdir(root)
+  async function put(path, data) {
+    await mkdir(dirname(join(root, path)), { recursive: true })
+    await writeFile(join(root, path), data)
+  }
+  async function connect(env = {}, roots) {
+    const client = new Client({ name: 'check', version: '1' }, { capabilities: roots ? { roots: {} } : {} })
+    if (roots) client.setRequestHandler(ListRootsRequestSchema, () => ({ roots: roots.map(r => ({ uri: pathToFileURL(r).href })) }))
+    const transport = new StdioClientTransport({ command: process.execPath, args: [entry], cwd: root, env, stderr: 'pipe' })
+    await client.connect(transport)
+    t.after(() => client.close())
+    async function call(op, args = {}) {
+      const name = op === 'rule' ? 'workflowx_read' : 'workflowx_note_' + op
+      const res = await client.callTool({ name, arguments: args })
+      const text = res.content[0].text
+      if (res.isError) throw new Error(text)
+      const result = JSON.parse(text)
+      if (['read', 'rule', 'context', 'list'].includes(op)) assert(tokens(result) <= (op === 'list' ? 300 : 200))
+      return result
     }
-    assert.match(content.map(row => row.text).join('\n'), /No Note change is needed/)
-    for (const route of ['xdel','xflow','xstatus','xarch']) assert.ok((await client.callTool({ name:'workflowx_read', arguments:{resource:route} })).content.length > 1)
-    await assert.rejects(client.readResource({ uri: 'workflowx://rules/../../outside' }))
-    assert.deepEqual(await readdir(cwd), [])
-  } finally { await client.close(); await rm(cwd, { recursive: true, force: true }) }
+    async function all(ref, op = 'read') {
+      let page = await call(op, { ref }), text = page.text
+      while (page.next) {
+        page = await call(op, { ref, cursor: page.next })
+        text += page.text
+      }
+      return { ...page, text }
+    }
+    async function save(path, text, expectedHash) {
+      const p = await call('write', { path, text, expectedHash })
+      if (p.status !== 'preview') return p
+      return call('write', { path, previewId: p.previewId })
+    }
+    return { client, call, all, save }
+  }
+  return { dir, root, put, connect }
+}
+
+test('standalone MCP discovers concise methods without mode commands or project setup', async t => {
+  const { root, connect } = await setup(t)
+  const { client, call } = await connect()
+  const instructions = client.getInstructions()
+  assert.match(instructions, /主动发散/)
+  assert.match(instructions, /最小完整改动/)
+  assert.doesNotMatch(instructions, /\bx(do|del|flow|arch|status)\b|Task/)
+  const definitions = (await client.listTools()).tools
+  const core = definitions.filter(t => ['workflowx_read', 'workflowx_note_list', 'workflowx_note_read'].includes(t.name))
+    .map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))
+  assert.equal(core.length, 3)
+  assert.doesNotMatch(JSON.stringify(core), /"[$]ref"/)
+  assert(tokens(instructions) + tokens(core) <= 400)
+  const { resources } = await client.listResources()
+  assert.deepEqual((await call('rule', { resource: 'list' })).resources, resources.map(r => r.name))
+  for (const { uri, name } of resources) {
+    const original = (await client.readResource({ uri })).contents[0].text
+    let cursor, text = ''
+    do {
+      const r = await call('rule', { resource: name, cursor })
+      text += r.text
+      cursor = r.next
+    } while (cursor)
+    assert.equal(text, original)
+  }
+  await assert.rejects(call('rule', { resource: 'xstatus' }), /Unknown/)
+  await assert.rejects(client.readResource({ uri: 'workflowx://rules/../../outside' }))
+  assert.deepEqual((await call('list')).items, [])
+  assert.deepEqual(await readdir(root), [])
+  const preview = await call('init', { name: 'Example' })
+  assert.deepEqual(await readdir(root), [])
+  assert.equal((await call('init', { previewId: preview.previewId })).status, 'applied')
+  assert.equal((await call('list', { view: 'modules' })).items[0].ref, 'project')
+  assert.deepEqual(await readdir(join(root, '.agents')), ['knowledge'])
 })
 
-test('a client with only MCP initializes, reads, maintains and validates original project Notes', async () => {
-  const parent = await mkdtemp(join(tmpdir(), 'workflowx-note-'))
-  const root = join(parent, 'project'), other = join(parent, 'other')
-  await Promise.all([mkdir(root), mkdir(other)])
-  const entry = fileURLToPath(new URL('./dist/workflowx-mcp.cjs', import.meta.url))
-  const clients = []
-  const connect = async (env = {}) => {
-    const client = new Client({ name: 'notes-only', version: '1' })
-    clients.push(client)
-    await client.connect(new StdioClientTransport({ command: process.execPath, args: [entry], cwd: other, env: { WORKFLOWX_WORKSPACE_ROOT: root, ...env }, stderr: 'pipe' }))
-    return client
+test('read a mixed Topic, preserve Markdown and address only real root-level Sections', async t => {
+  const { put, connect } = await setup(t)
+  const body = ['返回', '## 设计', '<!-- weave: architecture id=where -->', '', '返回时恢复视口。',
+    '### 子标题', '~~~', '## 伪标题', '<!-- weave: decision id=bad -->', '~~~',
+    '> ## 引用', '> <!-- weave: architecture id=quoted -->', '## 取舍', '<!-- weave: decision id=why -->', '', '保持原位置。']
+  const text = markdown('id: back\nrole: requirement\nstate: confirmed', body.join('\n')).replaceAll('\n', '\r\n')
+  await put(tree + 'module.md', mod('project'))
+  await put(tree + 'nav/module.md', mod('nav'))
+  await put(tree + 'nav/group/back.md', text)
+  const { call, all } = await connect()
+  for (const [view, ref] of [['architecture', 'back#section/where'], ['decisions', 'back#section/why'], ['requirements', 'back']]) {
+    const items = (await call('list', { view })).items
+    assert.deepEqual(items.map(i => i.ref), [ref])
+    assert.equal(items[0].module, 'nav')
   }
-  const call = async (client, op, args = {}) => {
-    const result = await client.callTool({ name: 'workflowx_note_' + op, arguments: args })
-    if (result.isError) throw new Error(result.content[0].text)
-    return JSON.parse(result.content[0].text)
+  assert.equal(JSON.parse((await all('nav', 'context')).text).module, 'project')
+  assert.equal((await all('back')).text, text)
+  const design = await all('back#section/where')
+  assert.equal(design.text, text.slice(text.indexOf('## 设计'), text.indexOf('## 取舍')))
+  assert.equal(design.line, 7)
+  await assert.rejects(call('read', { ref: 'back#section/bad' }), /Unknown/)
+  await put(tree + 'nav/group/back.md', text.replace('id=why', 'id=where'))
+  assert.match((await call('list', { view: 'issues' })).items[0].title, /Duplicate/)
+  await assert.rejects(call('read', { ref: 'back#section/where' }))
+  assert.match((await all('back')).text, /保持原位置/)
+})
+
+test('assets are never topics, reuse identical bytes across modules and preserve old versions', async t => {
+  const { put, root, connect } = await setup(t)
+  await put(tree + 'nav/module.md', mod('nav'))
+  await put(tree + 'other/module.md', mod('other'))
+  const path = tree + 'nav/assets/docs/module.md'
+  const { call, all, save } = await connect()
+  const raw = mod('pretend')
+  const asset = await save(path, raw)
+  assert.equal(asset.hash, sha(raw))
+  assert.deepEqual(await save(tree + 'other/assets/same.md', raw), { status: 'reused', path, sha256: sha(raw) })
+  await assert.rejects(save(path, 'replacement'), /exists/)
+  await assert.rejects(save(tree + 'nav/assets/bad.js', 'bad'))
+  assert.equal((await call('list', { view: 'modules' })).items.length, 2)
+  assert.equal((await all(path)).text, raw)
+  const linked = markdown('id: other-doc\nsources:\n  - path: ' + path + '\n    sha256: ' + asset.hash, '引用')
+  await save(tree + 'other/use.md', linked)
+  const assets = (await call('list', { view: 'assets', module: 'other' })).items
+  assert.equal(assets.length, 1)
+  assert.equal(assets[0].module, 'nav')
+  assert.deepEqual(JSON.parse((await all(path, 'context')).text).users, ['other-doc'])
+  await writeFile(join(root, path), 'other')
+  assert.equal(JSON.parse((await all('other-doc', 'context')).text).sources[0].current, false)
+  await assert.rejects(call('read', { ref: '../outside' }))
+})
+
+test('idea becomes a requirement in place, on the reading connection only, with no-op and conflict protection', async t => {
+  const { root, put, connect } = await setup(t)
+  await put(tree + 'nav/module.md', mod('nav'))
+  const a = await connect(), b = await connect()
+  const created = await a.save(file, idea)
+  assert.equal((await b.call('list', { view: 'ideas', query: '窄窗口' })).items[0].ref, 'center')
+  const adopted = idea.replace('role: idea', 'role: requirement\nstate: confirmed')
+  await assert.rejects(b.save(file, adopted, created.hash), /Read/)
+  const { hash } = await b.all('center')
+  const before = await stat(join(root, file), { bigint: true })
+  assert.equal((await b.save(file, idea, hash)).status, 'unchanged')
+  assert.equal((await stat(join(root, file), { bigint: true })).mtimeNs, before.mtimeNs)
+  await assert.rejects(b.save(file, idea.replace('center', 'new-id'), hash), /original Topic ID/)
+  await assert.rejects(a.save(tree + 'duplicate.md', idea), /already exists/)
+  const p = await b.call('write', { path: file, text: adopted, expectedHash: hash })
+  assert.equal(await readFile(join(root, file), 'utf8'), idea)
+  await assert.rejects(a.call('write', { path: file, previewId: p.previewId }), /Unknown preview/)
+  await put(file, idea + '外部变化\n')
+  await assert.rejects(b.call('write', { path: file, previewId: p.previewId }), /expired/)
+  assert.match((await a.all('center')).text, /外部变化/)
+  const update = await a.call('write', { path: file, text: adopted + '原文'.repeat(250), expectedHash: sha(idea + '外部变化\n') })
+  assert.equal(update.truncated, true)
+  assert(JSON.parse((await a.all(update.fullDiff)).text).after.includes('原文'.repeat(250)))
+  await assert.rejects(b.all(update.fullDiff), /unknown|stale/i)
+  const applied = await a.save(file, adopted, sha(idea + '外部变化\n'))
+  assert.equal(applied.status, 'applied')
+  assert.deepEqual((await b.call('list', { view: 'ideas' })).items, [])
+  assert.equal((await b.call('list', { view: 'requirements' })).items[0].ref, 'center')
+  await b.client.close()
+  const fresh = await connect()
+  assert.equal((await fresh.all('center')).text, adopted)
+})
+
+test('proof freshness is per check, unrelated prose does not invalidate a result', async t => {
+  const { put, connect } = await setup(t)
+  const path = tree + 'nav/restore.md'
+  await put(tree + 'nav/module.md', mod('nav'))
+  const rule = markdown('id: policy\nrole: decision\nstate: confirmed', '规则\n\n检查设备授权。')
+  await put(tree + 'nav/policy.md', rule)
+  await put('src/control.js', 'v1')
+  const before = markdown('id: restore\nrole: requirement\nstate: confirmed\nchecks:\n  valid:\n    expect: 恢复\n    rules: [policy]\n    inputs: [src/control.js]\n  revoked:\n    expect: 重新登录', '重连')
+  await put(path, before)
+  const { all, save } = await connect()
+  const check = () => all('restore#valid')
+  const { status, basis } = await check()
+  assert.equal(status, 'untested')
+  const report = JSON.stringify({ cases: { core: { result: 'pass' } } })
+  const asset = tree + 'nav/assets/report.json'
+  await put(asset, report)
+  const proof = '    proof:\n      basis: ' + basis + '\n      report: { path: ' + asset + ', sha256: ' + sha(report) + ', at: core }'
+  const text = before.replace('  revoked:', proof + '\n  revoked:')
+  await save(path, text, (await all('restore')).hash)
+  assert.equal((await check()).status, 'pass')
+  await put(path, text + '无关背景\n')
+  assert.equal((await check()).status, 'pass')
+  await put(asset, '{}')
+  assert.equal((await check()).status, 'unknown')
+  await put(asset, report)
+  await put('src/control.js', 'v2')
+  assert.equal((await check()).status, 'stale')
+  assert.equal((await all('restore#revoked')).status, 'untested')
+  await put('src/control.js', 'v1')
+  await put(tree + 'nav/policy.md', rule + '另有规则\n')
+  assert.equal((await check()).status, 'stale')
+  await put(tree + 'nav/policy.md', rule.replace('state: confirmed', 'state: confirmed\nrules: [policy]'))
+  assert.equal((await check()).status, 'unknown')
+})
+
+test('authorization is enforced inside the service, including hidden operations and capture scope', async t => {
+  const { root, put, connect } = await setup(t)
+  await put(tree + 'nav/module.md', mod('nav'))
+  await put(tree + 'other/module.md', mod('other'))
+  const ro = await connect({ WORKFLOWX_NOTE_ACCESS: 'read-only' })
+  assert((await ro.client.listTools()).tools.every(t => t.annotations.readOnlyHint))
+  await assert.rejects(ro.save(file, idea), /unavailable/)
+  await assert.rejects(ro.call('init', { name: 'x' }), /unavailable/)
+  const c = await connect({ WORKFLOWX_NOTE_ACCESS: 'capture', WEAVE_MODULE: 'nav' })
+  await assert.rejects(c.save(file, idea), /Search/)
+  await c.call('list', { query: '窄窗口' })
+  await assert.rejects(c.save(tree + 'other/center.md', idea), /Capture/)
+  await assert.rejects(c.save(file, idea.replace('idea', 'requirement')), /Capture/)
+  await assert.rejects(c.save(tree + 'nav/assets/note.md', idea), /Capture/)
+  assert.equal((await c.save(file, idea)).status, 'applied')
+  await c.call('list', { query: '居中' })
+  await assert.rejects(c.save(file, idea + '改动', (await c.all('center')).hash), /Capture/)
+  await assert.rejects(c.call('init', { name: 'x' }), /unavailable/)
+  assert.equal(await readFile(join(root, file), 'utf8'), idea)
+})
+
+test('worktree, client root revocation, path and symlink protection', async t => {
+  const { dir, root, put, connect } = await setup(t)
+  const other = join(dir, 'other')
+  await mkdir(other)
+  await put(tree + 'nav/module.md', mod('nav'))
+  const roots = [root, other]
+  const a = await connect({}, roots)
+  await assert.rejects(a.call('list'), /authorized/)
+  const p = await a.call('write', { workspacePath: root, path: file, text: idea })
+  roots.shift()
+  await assert.rejects(a.call('write', { workspacePath: root, path: file, previewId: p.previewId }), /authorized/)
+  await assert.rejects(a.call('write', { path: file, previewId: p.previewId }), /preview/)
+  roots.unshift(root)
+  await assert.rejects(a.call('write', { workspacePath: root, path: file, previewId: p.previewId }), /preview/)
+  const b = await connect()
+  for (const path of ['../outside.md', '/tmp/x.md', tree + '../notes/x.md', tree + 'nav/./x.md', tree + 'nav\\outside.md',
+    tree + '.git/config.md', tree + 'nav//x.md', tree + 'nav/x.md:foo']) await assert.rejects(b.save(path, idea))
+  await symlink(other, join(root, tree, 'link'))
+  await assert.rejects(b.call('list'), /Symlink/)
+  await assert.rejects(b.save(tree + 'link/file.md', idea))
+  assert.deepEqual(await readdir(other), [])
+})
+
+test('read and search pagination reject stale versions, cross references and partial-read updates', async t => {
+  const { put, connect } = await setup(t)
+  await put(tree + 'nav/module.md', mod('nav'))
+  for (let i = 0; i < 5; i++) await put(tree + 'nav/file-' + i + '.md', markdown('id: test-' + i, '窗口 ' + i))
+  const long = idea + '🧩窗口'.repeat(250)
+  await put(file, long)
+  const a = await connect()
+  const page = await a.call('list', { query: '窗口' })
+  assert.equal(page.items.length, 3)
+  assert(page.next)
+  await assert.rejects(a.call('list', { query: '别的', cursor: page.next }), /cursor/)
+  const first = await a.call('read', { ref: 'center' })
+  assert(first.next)
+  await assert.rejects(a.save(file, idea, first.hash), /Read/)
+  await assert.rejects(a.call('read', { ref: 'nav', cursor: first.next }), /cursor/)
+  assert.equal((await a.all('center')).text, long)
+  await put(file, idea)
+  await assert.rejects(a.call('list', { query: '窗口', cursor: page.next }), /cursor/)
+  await assert.rejects(a.call('read', { ref: 'center', cursor: first.next }), /cursor/)
+  await assert.rejects(a.save(file, idea, first.hash), /changed/)
+})
+
+test('reject malformed headers and ambiguous identities while exposing readable Section issues', async t => {
+  const { put, connect } = await setup(t)
+  for (const fields of ['id: Bad', 'id: a\nid: b', 'id: a\nrole: task', 'id: a\nrole: idea\nstate: confirmed',
+    'id: a\nrole: idea\nneeds: [b]', 'id: a\ndependsOn: [nav]', 'id: a\ninputs: [../source]',
+    'id: a\nchecks: {bad: {expect: example, proof: {result: pass}}}', 'id: a\nrules: &alias [a]\nneeds: *alias']) {
+    assert.throws(() => topic(file, markdown(fields, 'invalid')), fields)
   }
-  try {
-    const client = await connect()
-    assert.deepEqual((await client.listTools()).tools.map(t => t.name).sort(), ['workflowx_read','workflowx_note_list','workflowx_note_read','workflowx_note_write','workflowx_note_init','workflowx_note_context'].sort())
-    await assert.rejects(call(client, 'init', { workspacePath: other }), /authorized/)
-    assert.equal((await call(client, 'list')).notes.length, 0)
-    assert.deepEqual(await readdir(root), [])
-    const preview = await call(client, 'init', { name: 'Project' })
-    assert.deepEqual(await readdir(root), [])
-    await call(client, 'init', { previewId: preview.previewId })
-    const profile = (await client.readResource({ uri: 'workflowx://rules/profile.json' })).contents[0].text
-    assert.deepEqual(JSON.parse(await readFile(join(root, '.agents/harness.json'))).profile, JSON.parse(profile))
-    const module = (await call(client, 'list')).notes[0]
-    const created = await call(client, 'write', { reason: 'Record policy', operations: [{ type: 'create', kind: 'decision', title: 'Retention', module: module.uri, sections: { Problem: 'Disk use grows.', Decision: 'Keep 30 days.', 'Alternatives considered': 'Keep indefinitely.', Consequences: 'Older records expire.' } }] })
-    const uri = created.files[0].uri
-    const { notes } = await call(client, 'context', { uris: [uri] })
-    assert.ok(notes.some(n => n.uri === module.uri))
-    const missing = module.uri.replace(/.{36}$/, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee')
-    const partial = await call(client, 'context', { uris: [uri, missing] })
-    assert.deepEqual(partial.unavailable, [{ uri: missing, reason: 'Source is absent or invalid' }])
-    assert.match(partial.continuation, /expectedHash/)
-    const selected = notes.find(n => n.uri === uri)
-    const update = { reason: 'Adopt new retention', operations: [{ type: 'update', uri, expectedHash: selected.expectedHash, relativePath: 'retention-policy.md', sections: { Decision: 'Keep 14 days.' } }] }
-    const independent = await connect()
-    await assert.rejects(call(independent, 'write', update), /read/i)
-    await call(client, 'write', update)
-    assert.match(await readFile(join(root, '.agents/notes/retention-policy.md'), 'utf8'), /Keep 14 days/)
-    await assert.rejects(call(client, 'write', update))
-    const page = await call(client, 'read', { uri })
-    await writeFile(join(root, '.agents/notes/retention-policy.md'), page.markdown + '\nExternal update.\n')
-    const remove = { reason: 'Remove obsolete policy', operations: [{ type: 'delete', uri, expectedHash: page.expectedHash }] }
-    await assert.rejects(call(client, 'write', remove))
-    remove.operations[0].expectedHash = (await call(client, 'read', { uri })).expectedHash
-    await call(client, 'write', remove)
-    assert.equal((await call(client, 'list')).notes.length, 1)
-    const restricted = await connect({ WORKFLOWX_NOTE_ACCESS: 'read-only' })
-    assert.ok(!(await restricted.listTools()).tools.some(t => t.name === 'workflowx_note_write'))
-    await assert.rejects(call(restricted, 'init'), /unavailable/)
-    const worker = await connect({ WORKFLOWX_NOTE_ROLE: 'worker' })
-    await assert.rejects(call(worker, 'write', { reason: 'Subagent Task', operations: [{ type: 'create', kind: 'task', title: 'Task', module: module.uri }] }), /read-only for delegated Workers/)
-    assert.deepEqual(await readdir(other), [])
-    const rootsClient = new Client({ name: 'roots-only', version: '1' }, { capabilities: { roots: {} } })
-    clients.push(rootsClient)
-    let roots = [root, other]
-    rootsClient.setRequestHandler(ListRootsRequestSchema, () => ({ roots: roots.map(path => ({ uri: pathToFileURL(path).href })) }))
-    await rootsClient.connect(new StdioClientTransport({ command: process.execPath, args: [entry], cwd: parent }))
-    await assert.rejects(call(rootsClient, 'list'), /authorized/)
-    assert.equal((await call(rootsClient, 'list', { workspacePath: root })).notes.length, 1)
-    roots = [other]
-    await assert.rejects(call(rootsClient, 'list', { workspacePath: root }), /authorized/)
-    await symlink(join(parent, 'missing'), join(other, '.agents'))
-    await assert.rejects(call(rootsClient, 'init'), /inside the bound checkout/)
-    roots = []
-    await assert.rejects(call(rootsClient, 'list'), /authorized/)
-  } finally { await Promise.all(clients.map(client => client.close())); await rm(parent, { recursive: true, force: true }) }
+  await put(tree + 'nav/module.md', mod('nav'))
+  await put(file, idea)
+  await put(tree + 'another.md', idea)
+  const a = await connect()
+  await assert.rejects(a.call('read', { ref: 'center' }), /conflicting/)
+  assert.match((await a.call('list', { view: 'issues' })).items[0].title, /Duplicate Topic/)
+  await assert.rejects(a.save(tree + 'third.md', idea), /already exists/)
+  await assert.rejects(a.save(tree + 'new.md', markdown('id: new', '未定位\n<!-- weave: decision id=bad -->')), /Section/)
+})
+
+test('a cold and warm 382-document index, cross-module ranking, file changes, moves, removal and cache rebuild', async t => {
+  const { root, dir, put } = await setup(t)
+  const cacheDir = join(dir, 'cache')
+  await mkdir(cacheDir, { mode: 0o700 })
+  const old = process.env.WEAVE_CACHE_DIR
+  process.env.WEAVE_CACHE_DIR = cacheDir
+  t.after(() => { if (old) process.env.WEAVE_CACHE_DIR = old; else delete process.env.WEAVE_CACHE_DIR })
+  await put(tree + 'nav/module.md', mod('nav'))
+  await put(tree + 'other/module.md', mod('other'))
+  await put(file, idea)
+  for (let i = 0; i < 379; i++) await put(tree + 'other/t' + i + '.md', markdown('id: other-' + i, '窗口布局 ' + i))
+  let index = createIndex(root)
+  const baseline = index.scan()
+  assert.equal(baseline.topics.size, 382)
+  assert.equal(baseline.stats.parsed, 382)
+  assert.equal(search(baseline, { query: '窄窗口自动居中', module: 'other' })[0].ref, 'center')
+  index.close()
+  index = createIndex(root)
+  assert.equal(index.scan().stats.hashed, 0)
+  await put(file, idea.replace('17', '29'))
+  const updated = index.scan()
+  assert.equal(updated.stats.parsed, 1)
+  assert.notEqual(updated.version, baseline.version)
+  await rename(join(root, file), join(root, tree + 'other/moved.md'))
+  const moved = index.scan()
+  assert.equal(moved.topics.get('center').module, 'other')
+  assert.equal(moved.stats.removed, 1)
+  await unlink(join(root, tree + 'other/moved.md'))
+  const deleted = index.scan()
+  assert.equal(deleted.stats.removed, 1)
+  assert.equal(deleted.topics.has('center'), false)
+  index.close()
+  await rm(cacheDir, { recursive: true })
+  await mkdir(cacheDir, { mode: 0o700 })
+  const rebuilt = createIndex(root)
+  assert.equal(rebuilt.scan().version, deleted.version)
+  rebuilt.close()
+})
+
+test('prioritize a verified short topic, keep global hits under a wrong scope and diagnose prerequisites separately', async t => {
+  const { root, put } = await setup(t)
+  await put(tree + 'nav/module.md', mod('nav'))
+  await put(tree + 'other/module.md', mod('other'))
+  await put(tree + 'nav/back.md', markdown('id: back\nrole: requirement\nstate: confirmed\nneeds: [zoom]', '画布\n\n打开视口，恢复原位置。'))
+  await put(tree + 'nav/zoom.md', markdown('id: zoom\nrole: decision\nstate: confirmed\nneeds: [back]', '缩放'))
+  const broad = Array.from({ length: 1000 }, (_, i) => 'entry-' + i).join(' ')
+  await put(tree + 'other/plan.md', markdown('id: plan\nrole: requirement', '规划\n\n打开视口，恢复原位置。' + broad))
+  const index = createIndex(root)
+  const project = index.scan()
+  assert(project.issues.some(issue => issue.error.includes('Cycle in needs')))
+  assert.equal(search(project, { query: '打开视口恢复原位置', module: 'other' })[0].ref, 'back')
+  assert.equal(search(project, { query: '缩' })[0].ref, 'zoom')
+  assert.equal(search(project, { view: 'modules' }).length, 2)
+  index.close()
 })

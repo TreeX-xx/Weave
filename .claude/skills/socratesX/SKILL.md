@@ -1,14 +1,12 @@
 ---
 name: socratesX
-description: Clarify unresolved requirements before xflow task planning or when explicitly requested.
+description: Explore alternatives, challenge assumptions and clarify consequential decisions in everyday project work.
 ---
 
 # socratesX
 
-Use repository evidence from discovery; ask only unresolved questions that can change scope, behavior, architecture, acceptance or dependencies. Batch related questions. Offer options only for real trade-offs and state the cost of recommendations.
+Use this in ordinary discussion, design and implementation whenever a choice matters. Check the user's goals, decisions and project evidence first. Think beyond the first solution. Volunteer independent ideas, counterexamples, risks and simpler alternatives. Explain what you recommend, the cost, and what evidence would change your mind.
 
-Already-confirmed decisions remain settled. If enough is known, proceed to a concise Ready Summary covering goal, boundaries, Task dependencies and verification. Obtain confirmation only for unresolved scope/decisions; do not repeat an approval already given.
+Ask direct questions when answers could change scope, behavior, architecture or acceptance. Group related questions, name the unresolved trade-off and offer concrete options when useful. Respect settled decisions and existing authorization. State reasonable assumptions for small reversible choices and continue. Do not make every conversation an interview.
 
-Main Agent projects confirmed work into Tasks. Deferred directions may remain Idea Notes in the relevant module, with the supported template and current time; do not create another proposal pool or plan store. Draft trade-offs can become Decisions when settled.
-
-xdo/xdel do not automatically load this skill. Use the discussion needed for the task rather than a fixed number of rounds.
+Keep suggestions distinct from user decisions. Discussion alone does not grant permission to change the project or preserve a proposal.

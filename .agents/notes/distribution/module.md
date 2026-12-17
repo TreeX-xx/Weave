@@ -5,7 +5,7 @@
   "kind": "module",
   "lifecycle": "accepted",
   "created": "2026-10-07",
-  "updated": "2026-12-09T06:07:24Z",
+  "updated": "2026-12-17T09:55:48.262Z",
   "moduleState": "implemented",
   "parent": "note://d2499d5b-4ceb-4d46-aa3b-18e5c9b86034/6be08bc0-2ac5-4638-8263-cf9883c7cdae"
 }
@@ -31,6 +31,8 @@ Tool-only clients use the `list` argument to discover the same portable resource
 
 Public plugin metadata and installation guidance use https://github.com/TreeX-xx/WorkFlowX . The account migration preserves Git history, plugin names, standard identity and original license attribution. Source configuration alone does not prove the new repository has been uploaded or the plugin installed.
 
-The standalone stdio MCP embeds the managed entry points, agent role contracts, tracked skills and pinned standard at build time. The five project tools list, read, load context, initialize and transactionally write original harness-note/2 documents. They use the same MIT-licensed, version-pinned Note implementation as Janus through local npm archives; the distributed executable runs independently. Context identifies absent sources and reports the offset and hash for continuing a partial read. Updates and deletions require the exact source version read on the same connection. Initialization requires returning a preview token. Reads bind to client roots, an explicit project root or the launch directory when the client has no roots capability. Host read-only mode removes mutations, and a Worker cannot edit Task documents. Changing the standard requires updating both its manifest and the runtime profile. [Standalone round-trip checks](../../../mcp/test.mjs)
+[Weave 2.0](../../../mcp/README.md) is the standalone development line. The stdio server keeps the workflowx tool prefix. It delivers short instructions, topic maintenance guidance, a schema and on-demand engineering and Socratic methods. Ordinary conversations require no mode selection. The project source is Markdown under .agents/knowledge/. Modules, checks, tagged sections and assets use stable references. Answers are paged, and any local cache can be rebuilt. [Server](../../../mcp/server.mjs) · [Topic schema](../../../mcp/topic.schema.json) · [Index](../../../mcp/index.mjs)
 
-Clients receive the default engineering route during initialization and can read its rules and templates through `workflowx_read` or the resource API. A tag matching the MCP package version publishes the executable, its compressed archive and release metadata containing the source commit and archive SHA-256. The build pins a portable gzip implementation and clears the archive timestamp so macOS and Linux produce the same release bytes. JanusX consumes the compressed artifact under its own plugin version. [Build](../../../mcp/build.mjs) · [Release](../../../.github/workflows/release-mcp.yml)
+The host binds one workspace at a time. Changing roots invalidates pending edits and cursors. A write requires a session-bound preview. Replacing a Topic requires a full read of that version in the same session. Capture mode only adds an idea draft or a confirmed decision directly inside the configured module. Original materials are append-only. The read-only service hides and rejects mutations. Single-file commits do not cover cross-file changes or guarantee exclusion of outside editors. [Editor](../../../mcp/editor.mjs) · [Round-trip and isolation checks](../../../mcp/test.mjs)
+
+WorkflowX 1.1.0 remains the pinned client release and the maintenance interface for this repository's own harness-note/2 material. The new service neither reads nor migrates this older corpus. Its local build does not change JanusX or Blueprint. The release archive uses a fixed gzip implementation and timestamp. The source revision, digest and executable size limits are checked at the packaging boundary. [Build](../../../mcp/build.mjs) · [Release](../../../.github/workflows/release-mcp.yml)
