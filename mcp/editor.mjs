@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { closeSync, fsyncSync, linkSync, openSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { bytes, directory, fileInfo, isAsset, knowledge, markdownLimit, original, parts, sha } from './files.mjs'
-import { references, topic, withProof } from './topic.mjs'
+import { references, topic, withProgress, withProof } from './topic.mjs'
 import { observation } from './checks.mjs'
 
 function precondition(project, path, expectedHash) {
@@ -85,8 +85,18 @@ export function editor(index, access, module) {
     checked(ref, path, { hash, basis }) { checks.set(ref, { path, hash, basis }) },
     prepare(project, input, tool) {
       let { path, text, expectedHash } = input
-      const { ref, method, result } = input
-      if (ref || method || result || access === 'evidence') {
+      const { ref, method, result, progress } = input
+      if (progress) {
+        const t = project.topics.get(ref)
+        if (access !== 'read-write' || t?.role !== 'requirement' || t.state === 'retired' ||
+            Object.keys(input).some(key => !['ref', 'progress'].includes(key)))
+          throw new Error('Use only ref and progress on a writable requirement.')
+        if (reads.get(t.path + '#work/progress') !== t.hash)
+          throw new Error('Read current id#work/progress before updating progress.')
+        path = t.path
+        expectedHash = t.hash
+        text = withProgress(original(project, t), progress)
+      } else if (ref || method || result || access === 'evidence') {
         if (access !== 'read-write' && access !== 'evidence') throw new Error('Updating a check requires read-write access.')
         if (!ref || !method?.trim() || !result || path || text !== undefined || expectedHash)
           throw new Error('Use only ref, method and result for check evidence.')
@@ -140,6 +150,7 @@ export function editor(index, access, module) {
       plans.delete(id)
       commit(index, plan, access, module)
       reads.delete(path)
+      reads.delete(path + '#work/progress')
       for (const [ref, receipt] of checks) if (receipt.path === path) checks.delete(ref)
       queried = undefined
       return { status: 'applied', path, hash: plan.hash }

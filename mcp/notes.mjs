@@ -12,15 +12,16 @@ const field = z.string().refine(value => value.length > 0 && value.length <= 512
 const base = { workspacePath: z.string().min(1).optional() }
 const cursor = field.optional()
 const tools = [
-  ['list', '查原文与相近记录，最多三项。', {
-    query: field.optional(), module: field.optional(),
+  ['list', '查知识。file 按工程相对路径查受影响需求。', {
+    query: field.optional(), module: field.optional(), file: field.optional(),
     view: z.enum(['topics', 'requirements', 'ideas', 'modules', 'architecture', 'decisions', 'assets', 'retired', 'issues']).optional(), cursor,
   }],
-  ['read', '读 id、id#section/键、id#条件或资料路径。原参数加 cursor=next 续读。', { ref: field, cursor }],
+  ['read', '读 id、id#section/键、id#条件、id#work/progress 或资料。cursor=next 续读。', { ref: field, cursor }],
   ['context', '查主题归属、引用、章节和各项验证，或原件使用者。', { ref: field, cursor }],
   ['init', '用 name 预览项目入口。获准后只传 previewId 提交。', { name: field.optional(), previewId: field.optional() }],
-  ['write', '预览单项验证用 ref、method、result，须先读 id#条件再实测。全文用项目相对 path、text，修改先读完并传 expectedHash。核对获准后只用 path 和 previewId 提交。', {
+  ['write', '进度先读 id#work/progress，用 ref=id、progress 更新。验收先读 id#条件并实测，传 ref、method、result。全文用 path、text，修改先读完传 expectedHash。核对获准后只用 path 和 previewId 提交。', {
     path: field.optional(), text: z.string().optional(), expectedHash: field.optional(), previewId: field.optional(),
+    progress: z.object({ stage: z.enum(['active', 'done', 'paused', 'cancelled']), summary: z.string().min(1).max(160) }).strict().optional(),
     ref: field.optional(), method: field.optional(), result: z.enum(['pass', 'fail']).optional(),
   }],
 ]
@@ -72,7 +73,7 @@ export function noteTools(server) {
     const project = index.scan()
     const { ref, cursor, ...params } = input
     if (op === 'list') {
-      if (scope && !params.module && params.query && project.topics.has(scope)) params.module = scope
+      if (scope && !params.module && (params.query || params.file) && project.topics.has(scope)) params.module = scope
       const rows = search(project, params)
       const binding = JSON.stringify([op, project.version, params])
       const response = page.list(binding, cursor, rows, (row, first) => summary(project, row, first), project.issues.length)
@@ -91,12 +92,21 @@ export function noteTools(server) {
     const { text, ...meta } = result
     const response = page.text(JSON.stringify([op, ref, versionOf(result)]), cursor, meta, text)
     if (result.path && !response.next) edits.read(result.path, result.hash)
+    if (ref.endsWith('#work/progress') && !response.next) {
+      const owner = project.topics.get(ref.split('#')[0])
+      edits.read(owner.path + '#work/progress', result.hash)
+    }
     if (result.basis && !response.next) edits.checked(ref, project.topics.get(ref.split('#')[0]).path, result)
     return response
   }
   const definitions = tools.flatMap(([op, description, fields]) => {
     const mutation = op === 'init' || op === 'write'
     if (mutation && (access === 'read-only' || op === 'init' && access !== 'read-write')) return []
+    if (op === 'write' && access === 'capture') {
+      const { progress, ...writable } = fields
+      fields = writable
+      description = '只在指定模块新增想法草稿或已确认决策，先查重。'
+    }
     if (op === 'write' && evidenceOnly) {
       description = '本项目已授权自动记录开发任务的实测结果。先读 id#条件再实测，用 ref、method、result 预览。核对后直接用 path 和 previewId 提交并读回。只讨论或拒绝保存时不写。'
       const { path, previewId, ref, method, result } = fields

@@ -18,12 +18,12 @@ export function blueprintResource({ index, edits }, uri, access) {
   if (uri !== blueprintIndex) throw new Error('Unknown Blueprint resource.')
   const topics = []
   for (const t of project.topics.values()) {
-    const { id, title, path, hash, role, state, module, dependsOn, needs, rules, inputs, sources } = t
+    const { id, title, path, hash, role, state, progress, module, dependsOn, needs, rules, inputs, sources } = t
     const checks = Object.entries(t.checks ?? {}).map(([key, check]) => ({
       key, expect: check.expect, rules: check.rules, inputs: check.inputs,
       status: observation(project, t, key).status, proof: check.proof,
     }))
-    topics.push({ id, title, path, hash, role, state, module, dependsOn, needs, rules, inputs, sources,
+    topics.push({ id, title, path, hash, role, state, progress, module, dependsOn, needs, rules, inputs, sources,
       sections: t.sections.map(({ key, title, kind, line }) => ({ key, title, kind, line })), checks })
   }
   const assets = [...project.assets.values()].map(({ path, hash, module, users }) => ({ path, hash, module, users }))

@@ -32,9 +32,33 @@ function candidates(project, view) {
   return rows
 }
 
+// Resolve declared inputs only. Searching must never execute or trust a file from the project.
+function impacted(project, requirement, file) {
+  const seen = new Set()
+  function touches(item) {
+    if (!item || seen.has(item)) return false
+    seen.add(item)
+    return item.inputs?.includes(file) || item.rules?.some(id => touches(project.topics.get(id)))
+  }
+  if (touches(requirement)) return Object.keys(requirement.checks ?? {})
+  const keys = Object.entries(requirement.checks ?? {}).filter(([, check]) => {
+    seen.clear()
+    return touches(check)
+  }).map(([key]) => key)
+  return keys.length ? keys : undefined
+}
+
 // Retain the strongest global hit. A module hint can only promote two neighbours in the same area.
-export function search(project, { view = 'topics', query = '', module }) {
-  const rows = candidates(project, view).sort(byRef)
+export function search(project, { view = 'topics', query = '', module, file }) {
+  const rows = candidates(project, file ? 'requirements' : view).sort(byRef)
+  if (file) {
+    if (query || !['topics', 'requirements'].includes(view))
+      throw new Error('Search one changed project path at a time without query.')
+    return rows.filter(row => !module || row.module === module).flatMap(row => {
+      const keys = impacted(project, row.t, file)
+      return keys ? [{ ...row, keys }] : []
+    })
+  }
   const scope = project.topics.get(module)
   if (module && (scope?.role !== 'module' || scope.state !== 'confirmed')) throw new Error('Unknown active module.')
   const near = row => row.module === module || (row.t && row.t.id === module) ||
@@ -92,6 +116,16 @@ export function summary(project, row, first) {
   const { ref, role, title, module, t, asset } = row
   if (asset) return { ref, module, sha256: asset.hash, users: asset.users.length }
   const item = { ref, title: cut(title, 48), role, module: first || !row.matches ? module : undefined, state: t?.state }
+  if (t?.progress) item.stage = t.progress.stage
+  if (row.keys && t.state === 'confirmed' && !['paused', 'cancelled'].includes(item.stage)) {
+    const priority = ['fail', 'stale', 'unknown', 'untested']
+    for (const key of row.keys) {
+      const { status } = observation(project, t, key)
+      if (priority.includes(status) && (!item.check || priority.indexOf(status) < priority.indexOf(item.check.status)))
+        item.check = { ref: ref + '#' + key, status }
+      if (status === 'fail') break
+    }
+  }
   if (t && first) {
     Object.assign(item, excerpt(project, row))
     if (row.matches && !row.section && t.state === 'confirmed' && t.checks) {
@@ -113,7 +147,7 @@ export function context(project, ref) {
     if ([row, ...Object.values(row.checks ?? {})].some(v => v.rules?.includes(ref))) users.push(row.id)
     if (row.needs?.includes(ref)) blocked.push(row.id)
   }
-  return { path: t.path, title: t.title, module: t.module, role: t.role, state: t.state,
+  return { path: t.path, title: t.title, module: t.module, role: t.role, state: t.state, progress: t.progress,
     dependsOn: t.dependsOn, needs: t.needs, rules: t.rules, inputs: t.inputs,
     sections: t.sections.map(s => ({ ref: ref + '#section/' + s.key, title: s.title, kind: s.kind })),
     checks: Object.keys(t.checks ?? {}).map(k => ({ ref: ref + '#' + k, status: observation(project, t, k).status })),
@@ -132,6 +166,8 @@ export function read(project, ref) {
   if (!t || extra.length) throw new Error('Unknown or conflicting reference.')
   const text = original(project, t)
   if (sub === undefined) return { path: t.path, hash: t.hash, text }
+  if (sub === 'work/progress' && t.role === 'requirement')
+    return { hash: t.hash, text: JSON.stringify({ title: t.title, state: t.state, progress: t.progress }) }
   if (sub.startsWith('section/')) {
     const section = t.sections.find(s => s.key === sub.slice(8))
     if (section) return { hash: t.hash, line: section.line, text: text.slice(t.bodyStart + section.start, t.bodyStart + section.end) }

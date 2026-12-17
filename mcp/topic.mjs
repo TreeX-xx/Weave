@@ -56,14 +56,23 @@ function frontMatter(raw) {
   return { header, doc }
 }
 
-// Splice one proof only. Re-serializing the entire YAML would change unrelated comments and formatting.
+// Replace one mapping entry, preserving sibling YAML, comments and Markdown verbatim.
 export function withProof(raw, key, proof) {
+  return splice(raw, ['checks', key], 'proof', proof)
+}
+
+export function withProgress(raw, progress) {
+  return splice(raw, [], 'progress', progress)
+}
+
+function splice(raw, path, field, data) {
   const { header, doc } = frontMatter(raw)
-  const target = doc.getIn(['checks', key], true)
+  const target = doc.getIn(path, true)
   const expected = doc.toJS({ maxAliasCount: 0 })
-  if (isDeepStrictEqual(expected.checks[key].proof, proof)) return raw
-  expected.checks[key].proof = proof
-  const pair = target.items.find(p => p.key.value === 'proof')
+  const owner = path.reduce((obj, k) => obj[k], expected)
+  if (isDeepStrictEqual(owner[field], data)) return raw
+  owner[field] = data
+  const pair = target.items.find(p => p.key.value === field)
   const start = (pair ?? target.items[0]).key.range[0]
   const end = pair ? pair.value.range[1] : start
   const yaml = header[1]
@@ -71,8 +80,9 @@ export function withProof(raw, key, proof) {
   const indent = yaml.slice(yaml.lastIndexOf('\n', start) + 1, start)
   if (!target.flow && !/^ *$/.test(indent)) throw new Error('Use a full Topic edit for a complex YAML key.')
   const child = eol + indent + '  '
-  const value = target.flow ? 'proof: ' + JSON.stringify(proof)
-    : 'proof:' + child + 'basis: ' + proof.basis + child + 'method: ' + JSON.stringify(proof.method) + child + 'result: ' + proof.result
+  const value = target.flow ? field + ': ' + JSON.stringify(data)
+    : field === 'progress' ? 'progress:' + child + 'stage: ' + data.stage + child + 'summary: ' + JSON.stringify(data.summary)
+    : 'proof:' + child + 'basis: ' + data.basis + child + 'method: ' + JSON.stringify(data.method) + child + 'result: ' + data.result
   const separator = pair ? (yaml[end - 1] === '\n' ? eol : '') : target.flow ? ', ' : eol + indent
   const offset = raw.indexOf('\n') + 1
   const next = raw.slice(0, offset + start) + value + separator + raw.slice(offset + end)
