@@ -1,5 +1,6 @@
 // Note: .agents/notes/distribution/module.md
 import { z } from 'zod'
+import { blueprintResource } from './blueprint.mjs'
 import { RootsListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js'
 import { createIndex } from './index.mjs'
 import { editor } from './editor.mjs'
@@ -93,7 +94,7 @@ export function noteTools(server) {
     if (result.basis && !response.next) edits.checked(ref, project.topics.get(ref.split('#')[0]).path, result)
     return response
   }
-  return tools.flatMap(([op, description, fields]) => {
+  const definitions = tools.flatMap(([op, description, fields]) => {
     const mutation = op === 'init' || op === 'write'
     if (mutation && (access === 'read-only' || op === 'init' && access !== 'read-write')) return []
     if (op === 'write' && evidenceOnly) {
@@ -113,4 +114,11 @@ export function noteTools(server) {
       },
     }]
   })
+  const workbench = process.env.WEAVE_BLUEPRINT === '1' && process.env.WORKFLOWX_WORKSPACE_ROOT
+    ? async (uri, signal) => {
+      const root = await workspace(server, undefined, signal)
+      signal.throwIfAborted()
+      return blueprintResource(session(root), uri, access)
+    } : undefined
+  return { definitions, workbench }
 }

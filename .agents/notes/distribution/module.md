@@ -5,7 +5,7 @@
   "kind": "module",
   "lifecycle": "accepted",
   "created": "2026-10-07",
-  "updated": "2026-12-17T10:14:02.148Z",
+  "updated": "2026-12-17T10:25:59.376Z",
   "moduleState": "implemented",
   "parent": "note://d2499d5b-4ceb-4d46-aa3b-18e5c9b86034/6be08bc0-2ac5-4638-8263-cf9883c7cdae"
 }
@@ -34,6 +34,8 @@ Public plugin metadata and installation guidance use https://github.com/TreeX-xx
 [Weave 3.0](../../../mcp/README.md) is the standalone development line. The stdio server keeps the workflowx tool prefix. It delivers short instructions, topic maintenance guidance, a schema and on-demand engineering and Socratic methods. Ordinary conversations require no mode selection. The only project knowledge root is .weave/ in the active worktree. It holds module descriptions, topics and original materials. A query never creates this tree. Answers are paged and any local cache can be rebuilt. [Server](../../../mcp/server.mjs) · [Topic schema](../../../mcp/topic.schema.json) · [Index](../../../mcp/index.mjs)
 
 Changing worktrees invalidates pending edits, reads and cursors. A write requires a session-bound preview. Full replacement requires a complete read of the Topic. For a verification result, read the individual check before running the test. Preview with its reference, actual method and result. The server checks the Topic and declared inputs again at submission. It cannot verify that the caller ran a command. When the host explicitly sets WORKFLOWX_NOTE_ACCESS to evidence for a fixed WORKFLOWX_WORKSPACE_ROOT, its only write grant covers individual verification results on existing confirmed topics. The agent must still honor a request to skip saving. Capture mode only adds a draft idea or confirmed decision in the selected module. Original materials are append-only. Read-only service connections cannot write. Single-file commits do not cover cross-file changes or guarantee exclusion of outside editors. [Editor](../../../mcp/editor.mjs) · [Round-trip and isolation checks](../../../mcp/test.mjs)
+
+The [Blueprint projection](../../../mcp/blueprint.mjs) is an opt-in MCP resource on a connection bound to one worktree. WEAVE_BLUEPRINT=1 enables the index and full source reads for the visual workbench. Ordinary model connections retain the paged tool surface. The revision covers check status even when only an implementation file changed. Blueprint submits edits through the same read receipt, preview and commit path as a project assistant.
 
 The first planned stable tag is mcp-v3.0.0. The version in mcp/package.json must match the tag suffix. Prereleases are marked separately and skip the JanusX notification. The release archive uses a fixed gzip implementation and timestamp. The source revision, digest and executable size limits are checked at the packaging boundary. [Build](../../../mcp/build.mjs) · [Release](../../../.github/workflows/release-mcp.yml)
 

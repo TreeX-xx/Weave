@@ -487,3 +487,45 @@ test('prioritize a verified short topic, keep global hits under a wrong scope an
   assert.equal(search(project, { view: 'modules' }).length, 2)
   index.close()
 })
+
+test('Blueprint shares a scoped MCP index and edit receipts without widening the model tools', async t => {
+  const { root, put, connect } = await setup(t)
+  const path = tree + 'nav/return.md'
+  const uri = 'weave://blueprint/index'
+  const src = 'weave://blueprint/source/'
+  await put(tree + 'nav/module.md', mod('nav'))
+  const before = markdown('id: back\nrole: requirement\nstate: confirmed\ninputs: [src.js]\nchecks:\n  resume:\n    expect: 恢复', '返回画布\n\n## 设计\n<!-- weave: architecture id=where -->\n\n正文独有')
+  await put(path, before)
+  await put('src.js', '1')
+  const plain = await connect()
+  await assert.rejects(plain.client.readResource({ uri }))
+  const config = { WORKFLOWX_WORKSPACE_ROOT: root, WEAVE_BLUEPRINT: '1' }
+  const reader = await connect({ ...config, WORKFLOWX_NOTE_ACCESS: 'read-only' })
+  const app = await connect(config)
+  const fetch = async (connection, uri) => JSON.parse((await connection.client.readResource({ uri })).contents[0].text)
+  const a = await fetch(app, uri)
+  assert.equal(a.schema, 'weave/blueprint/1')
+  assert.equal(a.writable, true)
+  assert(!JSON.stringify(a).includes('正文独有'))
+  const back = a.topics.find(t => t.id === 'back')
+  assert.equal(back.module, 'nav')
+  assert.equal(back.sections[0].kind, 'architecture')
+  assert.equal(back.checks[0].status, 'untested')
+  assert.equal((await fetch(reader, uri)).writable, false)
+  const source = await fetch(app, src + 'back')
+  assert.equal(source.text, before)
+  await assert.rejects(fetch(reader, src + encodeURIComponent('../src.js')))
+  await assert.rejects(reader.save(path, before, source.hash), /unavailable/)
+  const after = before + '修改原文。\n'
+  await app.save(path, after, source.hash)
+  assert.equal((await plain.all('back')).text, after)
+  const check = { ref: 'back#resume', method: 'test', result: 'pass' }
+  await plain.all(check.ref)
+  const preview = await plain.call('write', check)
+  await plain.call('write', { path, previewId: preview.previewId })
+  const b = await fetch(app, uri)
+  await put('src.js', '2')
+  const c = await fetch(app, uri)
+  assert.notEqual(b.revision, c.revision)
+  assert.equal(c.topics.find(t => t.id === 'back').checks[0].status, 'stale')
+})

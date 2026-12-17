@@ -1,4 +1,4 @@
-# 脉络 Weave · MCP 3.0.0-alpha.1
+# 脉络 Weave · MCP 3.0.0-alpha.2
 
 这是独立试用版。用自然语言讨论项目、确认取舍、修改工程或回顾想法。短规则随 MCP 初始化下发，详细方法按需取用。客户端决定是否把说明交给模型，服务端不使用 Hook，不能保证模型每次都调用。当前 JanusX 发布版仍锁定 WorkflowX 1.1.0。请保留其现有配置。
 
@@ -97,3 +97,7 @@ checks:
 原件放在模块 assets/ 下，整棵子树都作为资料处理。只读文本与归档接受 UTF-8 Markdown、纯文本和 JSON，单文件最多 2 MiB。扫描原件和核对输入文件限 32 MiB。输入为项目内普通相对路径，除根目录 .weave/ 外拒绝隐藏目录，同时拒绝符号链接、硬链接与越界路径。相同内容复用已有版本，冲突版本需另存新路径。原有 .agents/notes/ 不会自动读写或迁移。
 
 完整字段见 [Topic 结构](topic.schema.json)，维护规则见 [knowledge](knowledge.md)。通过 workflowx_read 可按需读取 engineeringX、socratesX、knowledge 和 topic.schema.json。list 列出可用资源。单页预算只限制工具返回，客户端自行注入的描述、重复历史和源码读取另计。
+
+## 蓝图工作台
+
+宿主为获准的工作树单独启动连接，设置 WORKFLOWX_WORKSPACE_ROOT 和 WEAVE_BLUEPRINT=1。通过 MCP 资源 weave://blueprint/index 获取模块、引用、摘要、章节和验收状态。选择文档时使用 weave://blueprint/source/ 加上 URL 编码后的主题标识或原件相对路径。完整读取主题后，仍由同一连接的 workflowx_note_write 预览和提交。只读连接不提供写入。普通助手连接不加载工作台资源。

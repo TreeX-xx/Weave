@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { zodToJsonSchema } from 'zod-to-json-schema'
 import bundle from 'workflowx:bundle'
 import { noteTools } from './notes.mjs'
+import { blueprintIndex } from './blueprint.mjs'
 import { pages } from './pages.mjs'
 
 const { version, documents } = bundle
@@ -17,6 +18,8 @@ const resources = Object.keys(documents).map(name => ({
   name, uri: prefix + name, mimeType: name.endsWith('.json') ? 'application/json' : 'text/markdown',
 }))
 const pager = pages()
+const notes = noteTools(server)
+if (notes.workbench) resources.push({ name: 'blueprint', uri: blueprintIndex, mimeType: 'application/json' })
 const tools = [{
   name: 'workflowx_read', description: '按需取 engineeringX、socratesX、knowledge 或 list。',
   parameters: z.object({ resource: z.string().min(1).max(512).optional(), cursor: z.string().max(64).optional() }).strict(),
@@ -26,14 +29,18 @@ const tools = [{
     if (!Object.hasOwn(documents, key)) throw new Error('Unknown resource. Use list to inspect available rules.')
     return pager.text(key, cursor, {}, documents[key])
   },
-}, ...noteTools(server)]
+}, ...notes.definitions]
 const definitions = tools.map(({ name, description, parameters, mutation = false }) => {
   const { $schema, ...inputSchema } = zodToJsonSchema(parameters, { $refStrategy: 'none' })
   return { name, description, inputSchema, annotations: { readOnlyHint: !mutation, destructiveHint: name === 'workflowx_note_write', openWorldHint: false } }
 })
 
 server.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources }))
-server.setRequestHandler(ReadResourceRequestSchema, async ({ params }) => {
+server.setRequestHandler(ReadResourceRequestSchema, async ({ params }, { signal }) => {
+  if (notes.workbench && params.uri.startsWith('weave://blueprint/')) {
+    const data = await notes.workbench(params.uri, signal)
+    return { contents: [{ uri: params.uri, mimeType: 'application/json', text: JSON.stringify(data) }] }
+  }
   const entry = resources.find(r => r.uri === params.uri)
   if (!entry) throw new McpError(ErrorCode.InvalidParams, 'Unknown Weave resource.')
   return { contents: [{ ...entry, text: documents[entry.name] }] }
