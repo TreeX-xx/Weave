@@ -294,6 +294,34 @@ test('a fresh session discovers and records a missing check without rewriting th
   assert.deepEqual(await statuses(c), ['stale', 'stale'])
 })
 
+test('keep sibling check reads only across our own proof-only commits, never stale previews', async t => {
+  const { put, connect } = await setup(t)
+  const path = tree + 'net/back.md'
+  await put(tree + 'net/module.md', mod('net'))
+  await put('mobile.js', 'one')
+  await put(path, markdown(['id: back', 'role: requirement', 'state: confirmed', 'inputs: [mobile.js]', 'checks:',
+    '  resume: {expect: "恢复"}', '  revoked: {expect: "重新配对"}', '  retry: {expect: "稍后重试"}'].join('\n'), '断线'))
+  const a = await connect(), b = await connect()
+  const proof = key => ({ ref: 'back#' + key, method: 'node --test ' + key, result: 'pass' })
+  const apply = async plan => a.call('write', { path, previewId: plan.previewId })
+  for (const c of [a, b]) for (const key of ['resume', 'revoked', 'retry']) await c.all('back#' + key)
+  const old = await a.call('write', proof('revoked'))
+  await apply(await a.call('write', proof('resume')))
+  await assert.rejects(apply(old), /expired/)
+  await assert.rejects(a.call('write', proof('resume')), /Read the current/)
+  await assert.rejects(b.call('write', proof('revoked')), /Read the current/)
+  await apply(await a.call('write', proof('revoked')))
+  const checks = JSON.parse((await a.all('back', 'context')).text).checks
+  assert.deepEqual(checks.map(c => c.status), ['pass', 'pass', 'untested'])
+  await put('mobile.js', 'two')
+  await assert.rejects(a.call('write', proof('retry')), /Inputs changed/)
+  // A second writer must not revive its own older reads by committing a fresh proof.
+  await b.all('back#resume')
+  const fresh = await b.call('write', proof('resume'))
+  await b.call('write', { path, previewId: fresh.previewId })
+  await assert.rejects(b.call('write', proof('retry')), /Read the current/)
+})
+
 test('reject evidence for stale, partially read or unauthorized checks, including changes after preview', async t => {
   const { root, put, connect } = await setup(t)
   const path = tree + 'nav/r.md'
