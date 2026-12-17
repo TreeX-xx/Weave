@@ -85,7 +85,6 @@ export function editor(index, access, module) {
     checked(ref, path, { hash, basis }) { checks.set(ref, { path, hash, basis }) },
     prepare(project, input, tool) {
       let { path, text, expectedHash } = input
-      let proofRef
       const { ref, method, result, progress } = input
       if (progress) {
         const t = project.topics.get(ref)
@@ -110,7 +109,6 @@ export function editor(index, access, module) {
         if (!basis || basis !== receipt.basis) throw new Error('Inputs changed. Read the check and verify again.')
         path = t.path
         expectedHash = t.hash
-        proofRef = ref
         text = withProof(original(project, t), key, { basis, method, result })
       } else if (expectedHash && reads.get(path) !== expectedHash) {
         throw new Error('Read the complete current Topic on this connection first.')
@@ -126,7 +124,8 @@ export function editor(index, access, module) {
         const previous = [...project.assets.values()].find(a => a.hash === hash)
         if (previous) return { status: 'reused', path: previous.path, sha256: hash }
       }
-      const plan = { path, text, hash, expectedHash, proofRef, version: project.version, root: project.root, tool }
+      const field = progress ? path + '#work/progress' : ref
+      const plan = { path, text, hash, expectedHash, field, version: project.version, root: project.root, tool }
       checkProposal(project, plan, access, module)
       if (expectedHash === hash) return { status: 'unchanged', path, hash }
       const previewId = randomUUID()
@@ -152,12 +151,16 @@ export function editor(index, access, module) {
       plans.delete(id)
       commit(index, plan, access, module)
       reads.delete(path)
-      reads.delete(path + '#work/progress')
+      // withProof and withProgress preserve every other field. Carry forward only
+      // this connection's reads of those fields from the exact previous revision.
+      // Each proof still needs a fresh preview and a matching live input basis.
+      const untouched = (key, hash) => plan.field && key !== plan.field && hash === plan.expectedHash
+      const progress = path + '#work/progress'
+      if (untouched(progress, reads.get(progress))) reads.set(progress, plan.hash)
+      else reads.delete(progress)
       for (const [ref, receipt] of checks) {
         if (receipt.path !== path) continue
-        // Only this connection's proof-only edit leaves sibling checks intact.
-        // Their original basis is still verified against live inputs before reuse.
-        if (plan.proofRef && ref !== plan.proofRef && receipt.hash === plan.expectedHash) receipt.hash = plan.hash
+        if (untouched(ref, receipt.hash)) receipt.hash = plan.hash
         else checks.delete(ref)
       }
       queried = undefined

@@ -294,7 +294,7 @@ test('a fresh session discovers and records a missing check without rewriting th
   assert.deepEqual(await statuses(c), ['stale', 'stale'])
 })
 
-test('keep sibling check reads only across our own proof-only commits, never stale previews', async t => {
+test('keep sibling reads across our own proof and progress edits, never stale previews', async t => {
   const { put, connect } = await setup(t)
   const path = tree + 'net/back.md'
   await put(tree + 'net/module.md', mod('net'))
@@ -305,12 +305,18 @@ test('keep sibling check reads only across our own proof-only commits, never sta
   const proof = key => ({ ref: 'back#' + key, method: 'node --test ' + key, result: 'pass' })
   const apply = async plan => a.call('write', { path, previewId: plan.previewId })
   for (const c of [a, b]) for (const key of ['resume', 'revoked', 'retry']) await c.all('back#' + key)
+  const progress = { ref: 'back', progress: { stage: 'active', summary: '已实测前两项' } }
+  await a.all('back#work/progress')
+  await b.all('back#work/progress')
   const old = await a.call('write', proof('revoked'))
   await apply(await a.call('write', proof('resume')))
   await assert.rejects(apply(old), /expired/)
   await assert.rejects(a.call('write', proof('resume')), /Read the current/)
   await assert.rejects(b.call('write', proof('revoked')), /Read the current/)
   await apply(await a.call('write', proof('revoked')))
+  await assert.rejects(b.call('write', progress), /Read current/)
+  await apply(await a.call('write', progress))
+  await assert.rejects(a.call('write', progress), /Read current/)
   const checks = JSON.parse((await a.all('back', 'context')).text).checks
   assert.deepEqual(checks.map(c => c.status), ['pass', 'pass', 'untested'])
   await put('mobile.js', 'two')
