@@ -4,15 +4,19 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ErrorCode, ListResourcesRequestSchema, ListToolsRequestSchema, McpError, ReadResourceRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import { zodToJsonSchema } from 'zod-to-json-schema'
-import bundle from 'workflowx:bundle'
+import bundle from 'weave:bundle'
 import { noteTools } from './notes.mjs'
 import { blueprintIndex } from './blueprint.mjs'
 import { pages } from './pages.mjs'
 
+// Never let an outdated launcher silently lose workspace or read-only restrictions.
+if (['WORKFLOWX_WORKSPACE_ROOT', 'WORKFLOWX_NOTE_ROLE', 'WORKFLOWX_NOTE_ACCESS'].some(key => key in process.env)) {
+  throw new Error('Migrate the legacy MCP environment to WEAVE_* before starting Weave.')
+}
 const { version, documents } = bundle
-const prefix = 'workflowx://rules/'
+const prefix = 'weave://rules/'
 const instructions = documents.instructions
-const server = new Server({ name: 'workflowx', title: '脉络 Weave', version },
+const server = new Server({ name: 'weave', title: '脉络 Weave', version },
   { capabilities: { tools: {}, resources: {} }, instructions })
 const resources = Object.keys(documents).map(name => ({
   name, uri: prefix + name, mimeType: name.endsWith('.json') ? 'application/json' : 'text/markdown',
@@ -21,7 +25,7 @@ const pager = pages()
 const notes = noteTools(server)
 if (notes.workbench) resources.push({ name: 'blueprint', uri: blueprintIndex, mimeType: 'application/json' })
 const tools = [{
-  name: 'workflowx_read', description: '读 socratesX、engineeringX、knowledge 或 list。',
+  name: 'weave_read', description: '读 socratesX、engineeringX、knowledge 或 list。',
   parameters: z.object({ resource: z.string().min(1).max(512).optional(), cursor: z.string().max(64).optional() }).strict(),
   call({ resource = 'instructions', cursor }) {
     const key = resource.startsWith(prefix) ? resource.slice(prefix.length) : resource
@@ -32,7 +36,7 @@ const tools = [{
 }, ...notes.definitions]
 const definitions = tools.map(({ name, description, parameters, mutation = false }) => {
   const { $schema, ...inputSchema } = zodToJsonSchema(parameters, { $refStrategy: 'none' })
-  return { name, description, inputSchema, annotations: { readOnlyHint: !mutation, destructiveHint: name === 'workflowx_note_write', openWorldHint: false } }
+  return { name, description, inputSchema, annotations: { readOnlyHint: !mutation, destructiveHint: name === 'weave_write', openWorldHint: false } }
 })
 
 server.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources }))

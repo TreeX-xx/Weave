@@ -27,10 +27,10 @@ const tools = [
 ]
 
 export function noteTools(server) {
-  const access = process.env.WORKFLOWX_NOTE_ROLE === 'worker' ? 'read-only' : process.env.WORKFLOWX_NOTE_ACCESS ?? 'read-write'
-  if (!['read-only', 'read-write', 'capture', 'evidence'].includes(access)) throw new Error('Unknown WORKFLOWX_NOTE_ACCESS.')
+  const access = process.env.WEAVE_NOTE_ROLE === 'worker' ? 'read-only' : process.env.WEAVE_NOTE_ACCESS ?? 'read-write'
+  if (!['read-only', 'read-write', 'capture', 'evidence'].includes(access)) throw new Error('Unknown WEAVE_NOTE_ACCESS.')
   const evidenceOnly = access === 'evidence'
-  if (evidenceOnly && !process.env.WORKFLOWX_WORKSPACE_ROOT) throw new Error('Evidence requires a fixed WORKFLOWX_WORKSPACE_ROOT.')
+  if (evidenceOnly && !process.env.WEAVE_WORKSPACE_ROOT) throw new Error('Evidence requires a fixed WEAVE_WORKSPACE_ROOT.')
   const scope = process.env.WEAVE_MODULE
   if (access === 'capture' && !scope) throw new Error('Capture requires WEAVE_MODULE.')
   // A switch or revocation invalidates every old read receipt, cursor and pending preview.
@@ -114,7 +114,7 @@ export function noteTools(server) {
     }
     const parameters = z.object({ ...base, ...fields }).strict()
     return [{
-      name: 'workflowx_note_' + op, description, parameters, mutation,
+      name: op === 'read' ? 'weave_get' : 'weave_' + op, description, parameters, mutation,
       async call({ workspacePath, ...input }, signal) {
         let root
         try { root = await workspace(server, workspacePath, signal) }
@@ -124,7 +124,7 @@ export function noteTools(server) {
       },
     }]
   })
-  const workbench = process.env.WEAVE_BLUEPRINT === '1' && process.env.WORKFLOWX_WORKSPACE_ROOT
+  const workbench = process.env.WEAVE_BLUEPRINT === '1' && process.env.WEAVE_WORKSPACE_ROOT
     ? async (uri, signal) => {
       const root = await workspace(server, undefined, signal)
       signal.throwIfAborted()

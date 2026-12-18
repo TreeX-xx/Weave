@@ -32,12 +32,12 @@ jobs:
           if [[ "$PRERELEASE" == true ]]; then
             flags+=(--prerelease --latest=false)
           fi
-          gh release create "$GITHUB_REF_NAME" "${flags[@]}" mcp/dist/workflowx-mcp.cjs mcp/dist/workflowx-mcp.cjs.gz mcp/dist/workflowx-release.json --verify-tag --generate-notes
+          gh release create "$GITHUB_REF_NAME" "${flags[@]}" mcp/dist/weave-mcp.cjs mcp/dist/weave-mcp.cjs.gz mcp/dist/weave-release.json --verify-tag --generate-notes
       - name: Notify JanusX of the published version
         if: steps.package.outputs.prerelease == 'false'
         env:
           GH_TOKEN: ${{ secrets.JANUSX_SYNC_TOKEN }}
         run: |
           if [ -n "$GH_TOKEN" ]; then
-            gh api repos/TreeX-xx/JanusX/dispatches -f event_type=workflowx-release -f "client_payload[tag]=$GITHUB_REF_NAME"
+            gh api repos/TreeX-xx/JanusX/dispatches -f event_type=weave-release -f "client_payload[tag]=$GITHUB_REF_NAME"
           fi

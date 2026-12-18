@@ -1,13 +1,13 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
-  "name": "workflowx",
+  "name": "weave",
   "description": "Multi-agent orchestration framework — Socratic discovery, task notes PRD, structured evaluation, token-optimized iteration",
   "owner": {
     "name": "TreeX"
   },
   "plugins": [
     {
-      "name": "workflowx",
+      "name": "weave",
       "description": "Multi-agent orchestration framework with Socratic requirements discovery, task notes PRD management, AC cross-validation, and structured quality evaluation. Supports xwhole/xlocal/xunit workflow modes.",
       "version": "1.0.0",
       "author": {
@@ -15,7 +15,7 @@
       },
       "source": "./.claude",
       "category": "productivity",
-      "homepage": "https://github.com/TreeX-xx/WorkFlowX",
+      "homepage": "https://github.com/TreeX-xx/Weave",
       "tags": [
         "multi-agent",
         "orchestration",

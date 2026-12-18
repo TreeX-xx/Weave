@@ -31,6 +31,6 @@ npm ci --prefix mcp
 npm run build --prefix mcp
 ```
 
-在支持 stdio MCP 的客户端里配置 `node`，参数填生成的 `mcp/dist/workflowx-mcp.cjs` 的绝对路径。[只读配置示例](mcp/README.md#运行)介绍了如何绑定项目。无需另装 Skill 或 Hook。
+在支持 stdio MCP 的客户端里配置 `node`，参数填生成的 `mcp/dist/weave-mcp.cjs` 的绝对路径。[只读配置示例](mcp/README.md#运行)介绍了如何绑定项目。无需另装 Skill 或 Hook。
 
-只读查询不会创建文件。开启写入后，先预览差异，获准再提交。3.0 目前供独立试用，JanusX 与蓝图仍使用 [WorkflowX 1.1.0](https://github.com/TreeX-xx/WorkFlowX/tree/1e281937114639dfe1f0dda3ab69cc3323f6155a)。
+只读查询不会创建文件。开启写入后，先预览差异，获准再提交。JanusX 的脉络插件和蓝图 Plus 使用同一套 Weave 接口。独立客户端升级时请按[迁移说明](mcp/README.md#迁移到-weave)更新配置。

@@ -1,4 +1,4 @@
-// WorkflowX offline format reader: a strict YAML subset, or JSON between --- delimiters.
+// Weave offline format reader: a strict YAML subset, or JSON between --- delimiters.
 
 export function parseFrontmatter(raw) {
   raw = raw.replace(/\r\n/g, "\n");

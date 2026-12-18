@@ -1,4 +1,4 @@
-// WorkflowX's existing public skill names intentionally retain their X suffix.
+// Weave's existing public skill names intentionally retain their X suffix.
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { resolve, join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,5 +20,5 @@ for(const pair of managed.pairs)for(const rel of [pair.a,pair.b]){
  }};walk(folder);
 }
 for(const error of errors)console.error('FAIL '+error);
-console.log(errors.length?`${errors.length} skill errors`:`PASS ${checked.size} WorkflowX skill resources and existing-name metadata`);
+console.log(errors.length?`${errors.length} skill errors`:`PASS ${checked.size} Weave skill resources and existing-name metadata`);
 process.exitCode=errors.length?1:0;

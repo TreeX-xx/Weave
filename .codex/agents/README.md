@@ -1,4 +1,4 @@
-# WorkflowX agents
+# Weave agents
 
 Main Agent owns direct xdo work, Task maintenance and scheduling. coderX implements a pinned scoped task; evaluatorX independently checks evidence and never edits files.
 

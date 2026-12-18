@@ -9,7 +9,7 @@ description: "Reversible diagnostic skill for TEST-MEMORY-001. Used only as a mi
 This skill exists solely for TEST-MEMORY-001 to represent a tiny, non-production feature that can be referenced by the knowledge graph.
 
 ## Usage
-- Do not invoke in production WorkFlowX workflows.
+- Do not invoke in production Weave workflows.
 - May be removed after TEST-MEMORY-001 is archived.
 
 ## Content

@@ -2,7 +2,7 @@
 set -uo pipefail
 
 # ============================================================
-#  WorkflowX Deploy — 部署脚本
+#  Weave Deploy — 部署脚本
 #  将项目配置分发到各 CLI 的全局配置目录
 # ============================================================
 
@@ -41,7 +41,7 @@ copy_tree() {
     fi
 }
 
-# ── 备份（仅备份 WorkflowX 管理的子目录） ──────────────────
+# ── 备份（仅备份 Weave 管理的子目录） ──────────────────
 
 backup_existing() {
     local platform="$1"
@@ -55,7 +55,7 @@ backup_existing() {
     local backup_dir="$BACKUP_BASE/$platform/$ts"
     mkdir -p "$backup_dir"
 
-    # 只备份 WorkflowX 会覆盖的子目录和文件
+    # 只备份 Weave 会覆盖的子目录和文件
     local items=()
     case "$platform" in
         claude)
@@ -187,7 +187,7 @@ verify_deploy() {
 
 main() {
     echo ""
-    echo "  WorkflowX Deploy"
+    echo "  Weave Deploy"
     echo "  ─────────────────"
     echo ""
 

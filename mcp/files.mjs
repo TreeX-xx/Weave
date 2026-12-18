@@ -11,7 +11,7 @@ export const markdownLimit = 2 * 1024 * 1024
 
 export async function workspace(server, requested, signal) {
   let paths
-  if (process.env.WORKFLOWX_WORKSPACE_ROOT) paths = [process.env.WORKFLOWX_WORKSPACE_ROOT]
+  if (process.env.WEAVE_WORKSPACE_ROOT) paths = [process.env.WEAVE_WORKSPACE_ROOT]
   else if (server.getClientCapabilities()?.roots) {
     const { roots } = await server.listRoots({}, { signal, timeout: 5000 })
     paths = roots.filter(root => root.uri.startsWith('file:')).map(root => fileURLToPath(root.uri))

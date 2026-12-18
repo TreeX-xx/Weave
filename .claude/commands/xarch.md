@@ -1,5 +1,5 @@
 ---
-description: xarch WorkflowX workflow
+description: xarch Weave workflow
 ---
 
 # /xarch

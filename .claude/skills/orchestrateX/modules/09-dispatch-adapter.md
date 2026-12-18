@@ -11,14 +11,14 @@ Select coderX/evaluatorX as required, with the current payload from module 02 an
 Emit this envelope, followed by the module 02 payload:
 
 ```text
-WorkflowX Subagent Spawn Request
+Weave Subagent Spawn Request
 Target Agent: <role>
 Dispatch Mode: prompt_spawn
 Isolation Request: <supported isolation>
 Return Contract: <required result>
 ```
 
-Require a returned `WorkflowX Subagent Receipt` with Agent Identity, Dispatch Mode Observed and Payload Type Received. A missing receipt is unverified, not a successful handoff. This handshake is not proof of isolation.
+Require a returned `Weave Subagent Receipt` with Agent Identity, Dispatch Mode Observed and Payload Type Received. A missing receipt is unverified, not a successful handoff. This handshake is not proof of isolation.
 
 ## Result
 

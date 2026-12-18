@@ -31,6 +31,6 @@ npm ci --prefix mcp
 npm run build --prefix mcp
 ```
 
-In a stdio MCP client, set the command to `node` and use the absolute path to `mcp/dist/workflowx-mcp.cjs` as its argument. Point `WORKFLOWX_WORKSPACE_ROOT` at your project and start with `WORKFLOWX_NOTE_ACCESS=read-only`. No extra skill installation or hooks are required.
+In a stdio MCP client, set the command to `node` and use the absolute path to `mcp/dist/weave-mcp.cjs` as its argument. Point `WEAVE_WORKSPACE_ROOT` at your project and start with `WEAVE_NOTE_ACCESS=read-only`. No extra skill installation or hooks are required.
 
-Queries leave the project untouched. With write access, review the preview and commit only authorized changes. The 3.0 preview runs independently. JanusX and Blueprint still use [WorkflowX 1.1.0](https://github.com/TreeX-xx/WorkFlowX/tree/1e281937114639dfe1f0dda3ab69cc3323f6155a).
+Queries leave the project untouched. With write access, review the preview and commit only authorized changes. JanusX and Blueprint Plus use the same Weave API. See the [migration guide](mcp/README.md#迁移到-weave) for standalone clients.

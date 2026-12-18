@@ -1,5 +1,5 @@
 ---
-description: xstatus WorkflowX workflow
+description: xstatus Weave workflow
 ---
 
 # /xstatus

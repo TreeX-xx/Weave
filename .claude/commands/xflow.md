@@ -1,5 +1,5 @@
 ---
-description: xflow WorkflowX workflow
+description: xflow Weave workflow
 ---
 
 # /xflow

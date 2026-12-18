@@ -1,5 +1,5 @@
 <!-- wfx-managed: workflowx-entry -->
-# WorkflowX
+# Weave
 
 Main Agent owns direct execution, document maintenance and scheduling. User scope and authorization persist; preserve unrelated edits. Parallel Agents require explicit request.
 

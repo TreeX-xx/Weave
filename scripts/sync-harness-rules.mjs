@@ -23,7 +23,7 @@ if (!reposFile) {
 
 const managed = JSON.parse(readFileSync(join(OWN_ROOT, 'scripts', 'sync-managed.json'), 'utf8'));
 // R1: note://972afef3-2fc7-49de-a3ee-7e041225d28c/81fc137e-9c56-4d3a-88e4-10f175852c97
-// Only named WorkflowX skills/commands and marked entry/agent blocks are managed.
+// Only named Weave skills/commands and marked entry/agent blocks are managed.
 // User model, approval, plugin, settings and unrelated skill files are untouched.
 const managedFiles = new Map();
 function includeTree(rel) {

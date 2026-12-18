@@ -15,7 +15,7 @@ import { topic } from './topic.mjs'
 import { search } from './query.mjs'
 
 const tree = '.weave/'
-const entry = join(import.meta.dirname, 'dist/workflowx-mcp.cjs')
+const entry = join(import.meta.dirname, 'dist/weave-mcp.cjs')
 const markdown = (fields, body) => '---\n' + fields + '\n---\n# ' + body + '\n'
 const mod = id => markdown('id: ' + id + '\nrole: module\nstate: confirmed', id)
 const idea = markdown('id: center\nrole: idea', '窄窗口自动居中\n\n等有 17 份有效录屏后再评估。')
@@ -37,7 +37,7 @@ async function setup(t) {
     await client.connect(transport)
     t.after(() => client.close())
     async function call(op, args = {}) {
-      const name = op === 'rule' ? 'workflowx_read' : 'workflowx_note_' + op
+      const name = op === 'rule' ? 'weave_read' : op === 'read' ? 'weave_get' : 'weave_' + op
       const res = await client.callTool({ name, arguments: args })
       const text = res.content[0].text
       if (res.isError) throw new Error(text)
@@ -63,6 +63,13 @@ async function setup(t) {
   return { dir, root, put, connect }
 }
 
+test('legacy launch restrictions never silently fall back to read-write', async t => {
+  const { root, connect } = await setup(t)
+  for (const env of [{ WORKFLOWX_NOTE_ACCESS: 'read-only' }, { WORKFLOWX_NOTE_ROLE: 'worker' }, { WORKFLOWX_WORKSPACE_ROOT: root }]) {
+    await assert.rejects(connect(env), /connection closed/i)
+  }
+})
+
 test('standalone MCP discovers concise methods without mode commands or project setup', async t => {
   const { root, connect } = await setup(t)
   const { client, call } = await connect()
@@ -71,7 +78,10 @@ test('standalone MCP discovers concise methods without mode commands or project 
   assert.match(instructions, /最小完整改动/)
   assert.doesNotMatch(instructions, /\bx(do|del|flow|arch|status)\b|Task/)
   const definitions = (await client.listTools()).tools
-  const core = definitions.filter(t => ['workflowx_read', 'workflowx_note_list', 'workflowx_note_read'].includes(t.name))
+  assert.equal(client.getServerVersion().name, 'weave')
+  assert.deepEqual(definitions.map(t => t.name).sort(), ['weave_context', 'weave_get', 'weave_init', 'weave_list', 'weave_read', 'weave_write'])
+  assert((await client.listResources()).resources.every(r => r.uri.startsWith('weave://rules/')))
+  const core = definitions.filter(t => ['weave_read', 'weave_list', 'weave_get'].includes(t.name))
     .map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))
   assert.equal(core.length, 3)
   assert.doesNotMatch(JSON.stringify(core), /"[$]ref"/)
@@ -81,7 +91,7 @@ test('standalone MCP discovers concise methods without mode commands or project 
   const methods = ['socratesX', 'engineeringX']
   for (const name of methods) {
     assert(instructions.includes(name), 'Initialization must identify ' + name)
-    assert(core.find(t => t.name === 'workflowx_read').description.includes(name), 'Tool-only discovery of ' + name)
+    assert(core.find(t => t.name === 'weave_read').description.includes(name), 'Tool-only discovery of ' + name)
     assert(resources.some(r => r.name === name))
     assert(!instructions.includes('# ' + name), 'No full method at initialization')
   }
@@ -100,7 +110,7 @@ test('standalone MCP discovers concise methods without mode commands or project 
     assert.equal(text, original)
   }
   await assert.rejects(call('rule', { resource: 'xstatus' }), /Unknown/)
-  await assert.rejects(client.readResource({ uri: 'workflowx://rules/../../outside' }))
+  await assert.rejects(client.readResource({ uri: 'weave://rules/../../outside' }))
   assert.deepEqual((await call('list')).items, [])
   assert.deepEqual(await readdir(root), [])
   const preview = await call('init', { name: 'Example' })
@@ -357,7 +367,7 @@ test('reject evidence for stale, partially read or unauthorized checks, includin
   await put(path, before + 'changed')
   await assert.rejects(a.call('write', input), /Read the current/)
   for (const access of ['capture', 'read-only']) {
-    const client = await connect({ WORKFLOWX_NOTE_ACCESS: access, WEAVE_MODULE: 'nav' })
+    const client = await connect({ WEAVE_NOTE_ACCESS: access, WEAVE_MODULE: 'nav' })
     await client.all(ref)
     await assert.rejects(client.call('write', input), /access|unavailable/)
   }
@@ -372,10 +382,10 @@ test('a fixed project can authorize evidence without granting full writes or ini
   const raw = markdown('id: reconnect\nstate: confirmed\nchecks:\n  valid: {expect: 恢复}', '重连')
   await put(tree + 'nav/module.md', mod('nav'))
   await put(path, raw)
-  const env = { WORKFLOWX_WORKSPACE_ROOT: root, WORKFLOWX_NOTE_ACCESS: 'evidence' }
+  const env = { WEAVE_WORKSPACE_ROOT: root, WEAVE_NOTE_ACCESS: 'evidence' }
   const c = await connect(env)
   const { tools } = await c.client.listTools()
-  const write = tools.find(tool => tool.name === 'workflowx_note_write')
+  const write = tools.find(tool => tool.name === 'weave_write')
   assert.match(write.description, /已授权/)
   assert(!Object.hasOwn(write.inputSchema.properties, 'text'))
   await assert.rejects(c.call('init', { name: 'x' }), /unavailable/)
@@ -390,7 +400,7 @@ test('a fixed project can authorize evidence without granting full writes or ini
   await assert.rejects(other.call('write', { path, previewId: plan.previewId }), /preview/)
   await c.call('write', { path, previewId: plan.previewId })
   assert.equal((await other.all(ref)).status, 'pass')
-  const worker = await connect({ ...env, WORKFLOWX_NOTE_ROLE: 'worker' })
+  const worker = await connect({ ...env, WEAVE_NOTE_ROLE: 'worker' })
   assert((await worker.client.listTools()).tools.every(t => t.annotations.readOnlyHint))
 })
 
@@ -398,11 +408,11 @@ test('authorization is enforced inside the service, including hidden operations 
   const { root, put, connect } = await setup(t)
   await put(tree + 'nav/module.md', mod('nav'))
   await put(tree + 'other/module.md', mod('other'))
-  const ro = await connect({ WORKFLOWX_NOTE_ACCESS: 'read-only' })
+  const ro = await connect({ WEAVE_NOTE_ACCESS: 'read-only' })
   assert((await ro.client.listTools()).tools.every(t => t.annotations.readOnlyHint))
   await assert.rejects(ro.save(file, idea), /unavailable/)
   await assert.rejects(ro.call('init', { name: 'x' }), /unavailable/)
-  const c = await connect({ WORKFLOWX_NOTE_ACCESS: 'capture', WEAVE_MODULE: 'nav' })
+  const c = await connect({ WEAVE_NOTE_ACCESS: 'capture', WEAVE_MODULE: 'nav' })
   await assert.rejects(c.save(file, idea), /Search/)
   await c.call('list', { query: '窄窗口' })
   await assert.rejects(c.save(tree + 'other/center.md', idea), /Capture/)
@@ -544,8 +554,8 @@ test('Blueprint shares a scoped MCP index and edit receipts without widening the
   await put('src.js', '1')
   const plain = await connect()
   await assert.rejects(plain.client.readResource({ uri }))
-  const config = { WORKFLOWX_WORKSPACE_ROOT: root, WEAVE_BLUEPRINT: '1' }
-  const reader = await connect({ ...config, WORKFLOWX_NOTE_ACCESS: 'read-only' })
+  const config = { WEAVE_WORKSPACE_ROOT: root, WEAVE_BLUEPRINT: '1' }
+  const reader = await connect({ ...config, WEAVE_NOTE_ACCESS: 'read-only' })
   const app = await connect(config)
   const fetch = async (connection, uri) => JSON.parse((await connection.client.readResource({ uri })).contents[0].text)
   const a = await fetch(app, uri)
@@ -584,7 +594,7 @@ test('changed files find scoped checks and delivery never stands in for current 
   await put('src/close.ts', 'last')
   await put(tree + 'policy.md', markdown('id: policy\nstate: confirmed\nrules: [wire]', 'Policy\n\nUse wire'))
   await put(tree + 'wire.md', markdown('id: wire\nstate: confirmed\ninputs: [src/open.ts]', 'Wire\n\nKeep connection'))
-  const { call, all, client } = await connect({ WORKFLOWX_WORKSPACE_ROOT: root, WEAVE_BLUEPRINT: '1' })
+  const { call, all, client } = await connect({ WEAVE_WORKSPACE_ROOT: root, WEAVE_BLUEPRINT: '1' })
   const targets = async file => (await call('list', { file })).items
   assert.deepEqual((await targets('src/open.ts'))[0].check, { ref: 'launch#step', status: 'untested' })
   assert.equal((await targets('src/close.ts'))[0].check.ref, 'launch#end')
@@ -614,7 +624,7 @@ test('changed files find scoped checks and delivery never stands in for current 
   await all('launch#work/progress')
   await put(path, body + '\nNew work\n')
   await assert.rejects(update, /progress/)
-  const restricted = await connect({ WORKFLOWX_WORKSPACE_ROOT: root, WORKFLOWX_NOTE_ACCESS: 'evidence' })
+  const restricted = await connect({ WEAVE_WORKSPACE_ROOT: root, WEAVE_NOTE_ACCESS: 'evidence' })
   await restricted.all('launch#work/progress')
   await assert.rejects(restricted.call('write', { ref: 'launch', progress }))
   assert.throws(() => topic('decision.md', markdown('id: decision\nrole: decision\nprogress: {stage: done, summary: shipped}', 'Bad')))

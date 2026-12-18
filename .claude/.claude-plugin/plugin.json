@@ -1,12 +1,12 @@
 {
-  "name": "workflowx",
+  "name": "weave",
   "version": "1.0.0",
   "description": "Multi-agent orchestration framework with Socratic requirements discovery, task notes PRD management, and structured quality evaluation",
   "author": {
     "name": "TreeX"
   },
-  "homepage": "https://github.com/TreeX-xx/WorkFlowX",
-  "repository": "https://github.com/TreeX-xx/WorkFlowX",
+  "homepage": "https://github.com/TreeX-xx/Weave",
+  "repository": "https://github.com/TreeX-xx/Weave",
   "license": "MIT",
   "keywords": [
     "multi-agent",

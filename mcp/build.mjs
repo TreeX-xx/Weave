@@ -29,9 +29,9 @@ const documents = {
 const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
 const compiled = await build({ absWorkingDir: directory, entryPoints: ['server.mjs'], platform: 'node', target: 'node22', format: 'cjs',
   bundle: true, minify: true, legalComments: 'eof', banner: { js: '/*\n' + (await read('LICENSE')).trim() + '\n*/' }, write: false, plugins: [{
-    name: 'workflowx-rules', setup(build) {
-      build.onResolve({ filter: /^workflowx:bundle$/ }, () => ({ path: 'rules', namespace: 'workflowx' }))
-      build.onLoad({ filter: /.*/, namespace: 'workflowx' }, () => ({ loader: 'json', contents: JSON.stringify({ version, documents }) }))
+    name: 'weave-rules', setup(build) {
+      build.onResolve({ filter: /^weave:bundle$/ }, () => ({ path: 'rules', namespace: 'weave' }))
+      build.onLoad({ filter: /.*/, namespace: 'weave' }, () => ({ loader: 'json', contents: JSON.stringify({ version, documents }) }))
     },
   }] })
 const artifact = compiled.outputFiles[0].contents
@@ -40,7 +40,7 @@ const archive = gzipSync(artifact, { level: 9, mtime: 0 })
 const sha256 = createHash('sha256').update(archive).digest('hex')
 if (archive.byteLength > 4 * 1024 * 1024 || artifact.byteLength > 8 * 1024 * 1024) throw new Error('Artifact exceeds JanusX limits.')
 await mkdir(output, { recursive: true })
-await writeFile(join(output, 'workflowx-mcp.cjs'), artifact)
-await writeFile(join(output, 'workflowx-mcp.cjs.gz'), archive)
-await writeFile(join(output, 'workflowx-release.json'), JSON.stringify({ version, revision, sha256 }, null, 2) + '\n')
+await writeFile(join(output, 'weave-mcp.cjs'), artifact)
+await writeFile(join(output, 'weave-mcp.cjs.gz'), archive)
+await writeFile(join(output, 'weave-release.json'), JSON.stringify({ version, revision, sha256 }, null, 2) + '\n')
 console.log(`Weave ${version} · ${Object.keys(documents).length} resources · ${sha256}`)
