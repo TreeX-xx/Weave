@@ -112,10 +112,10 @@ function excerpt(project, row) {
   return { at: best.ref, quote: best.quote && cut(best.quote, 96), input: t.inputs?.[0] }
 }
 
-export function summary(project, row, first) {
+export function summary(project, row, detailed) {
   const { ref, role, title, module, t, asset } = row
   if (asset) return { ref, module, sha256: asset.hash, users: asset.users.length }
-  const item = { ref, title: cut(title, 48), role, module: first || !row.matches ? module : undefined, state: t?.state }
+  const item = { ref, title: cut(title, 48), role, module: detailed || !row.matches ? module : undefined, state: t?.state }
   if (t?.progress) item.stage = t.progress.stage
   if (row.keys && t.state === 'confirmed' && !['paused', 'cancelled'].includes(item.stage)) {
     const priority = ['fail', 'stale', 'unknown', 'untested']
@@ -126,7 +126,7 @@ export function summary(project, row, first) {
       if (status === 'fail') break
     }
   }
-  if (t && first) {
+  if (t && detailed) {
     Object.assign(item, excerpt(project, row))
     if (row.matches && !row.section && t.state === 'confirmed' && t.checks) {
       const pending = Object.keys(t.checks).find(key => !t.checks[key].proof)

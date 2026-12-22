@@ -12,11 +12,11 @@ const field = z.string().refine(value => value.length > 0 && value.length <= 512
 const base = { workspacePath: z.string().min(1).optional() }
 const cursor = field.optional()
 const tools = [
-  ['list', '查知识。file 按改动路径查需求。', {
+  ['list', '合并关键词查摘要。file 按路径查需求。', {
     query: field.optional(), module: field.optional(), file: field.optional(),
     view: z.enum(['topics', 'requirements', 'ideas', 'modules', 'architecture', 'decisions', 'assets', 'retired', 'issues']).optional(), cursor,
   }],
-  ['read', '读 id、id#section/键、id#条件、id#work/progress 或资料。cursor=next 续读。', { ref: field, cursor }],
+  ['read', '按需读 id、id#section/键、id#条件、id#work/progress 或资料。cursor=next 续读。', { ref: field, cursor }],
   ['context', '查主题归属、引用、章节和各项验证，或原件使用者。', { ref: field, cursor }],
   ['init', '用 name 预览项目入口。获准后只传 previewId 提交。', { name: field.optional(), previewId: field.optional() }],
   ['write', '进度先读 id#work/progress，用 ref=id、progress 更新。验收先读 id#条件并实测，传 ref、method、result。全文用 path、text，修改先读完传 expectedHash。核对获准后只用 path 和 previewId 提交。', {
@@ -76,7 +76,7 @@ export function noteTools(server) {
       if (scope && !params.module && (params.query || params.file) && project.topics.has(scope)) params.module = scope
       const rows = search(project, params)
       const binding = JSON.stringify([op, project.version, params])
-      const response = page.list(binding, cursor, rows, (row, first) => summary(project, row, first), project.issues.length)
+      const response = page.list(binding, cursor, rows, (row, detailed) => summary(project, row, detailed), project.issues.length)
       if (params.query?.trim() && (!scope || params.module === scope)) edits.queried(project.version)
       return response
     }

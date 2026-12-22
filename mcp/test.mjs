@@ -10,7 +10,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { ListRootsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { createIndex } from './index.mjs'
 import { sha } from './files.mjs'
-import { tokens } from './pages.mjs'
+import { pages, tokens } from './pages.mjs'
 import { topic } from './topic.mjs'
 import { search } from './query.mjs'
 
@@ -42,7 +42,7 @@ async function setup(t) {
       const text = res.content[0].text
       if (res.isError) throw new Error(text)
       const result = JSON.parse(text)
-      if (['read', 'rule', 'context', 'list'].includes(op)) assert(tokens(result) <= (op === 'list' ? 300 : 200))
+      if (['read', 'rule', 'context', 'list'].includes(op)) assert(tokens(result) <= (op === 'list' ? 512 : 2048))
       return result
     }
     async function all(ref, op = 'read') {
@@ -344,7 +344,7 @@ test('reject evidence for stale, partially read or unauthorized checks, includin
   const file = join(root, path)
   await put(tree + 'nav/module.md', mod('nav'))
   await put('app.js', '1')
-  const before = markdown('id: r\nstate: confirmed\ninputs: [app.js]\nchecks:\n  valid:\n    expect: ' + '恢复'.repeat(135), '重连')
+  const before = markdown('id: r\nstate: confirmed\ninputs: [app.js]\nchecks:\n  valid:\n    expect: ' + '恢复。'.repeat(1500), '重连')
   await put(path, before)
   const a = await connect()
   const ref = 'r#valid', input = { ref, method: 'test', result: 'pass' }
@@ -448,15 +448,45 @@ test('worktree, client root revocation, path and symlink protection', async t =>
   assert.deepEqual(await readdir(other), [])
 })
 
+test('unbroken text stays bounded and a surrogate crossing the window survives pagination', () => {
+  for (const text of ['恢复'.repeat(3000), 'a '.repeat(2047) + 'b🧩end']) {
+    const pager = pages()
+    let cursor, result = ''
+    do {
+      const page = pager.text('test', cursor, {}, text)
+      assert(page.text.length > 0 && page.text.isWellFormed())
+      assert(Buffer.byteLength(JSON.stringify(page)) <= 2048 || tokens(page) <= 2048)
+      result += page.text
+      cursor = page.next
+    } while (cursor)
+    assert.equal(result, text)
+  }
+})
+
+test('ordinary topics and maintenance guidance fit a single page, with quotes for multiple hits', async t => {
+  const { put, connect } = await setup(t)
+  await put(tree + 'nav/module.md', mod('nav'))
+  const body = '恢复会话时检查连接。'.repeat(150)
+  for (let i = 0; i < 3; i++) await put(tree + 'nav/n-' + i + '.md', markdown('id: n-' + i, '恢复会话\n\n' + body))
+  const { call } = await connect()
+  const hits = await call('list', { query: '恢复会话' })
+  assert.equal(hits.items.length, 3)
+  for (const hit of hits.items) assert.match(hit.quote, /恢复会话/)
+  const topic = await call('read', { ref: 'n-0' })
+  assert.equal(topic.next, undefined)
+  assert.equal(topic.text, markdown('id: n-0', '恢复会话\n\n' + body))
+  assert.equal((await call('rule', { resource: 'knowledge' })).next, undefined)
+})
+
 test('read and search pagination reject stale versions, cross references and partial-read updates', async t => {
   const { put, connect } = await setup(t)
   await put(tree + 'nav/module.md', mod('nav'))
   for (let i = 0; i < 5; i++) await put(tree + 'nav/file-' + i + '.md', markdown('id: test-' + i, '窗口 ' + i))
-  const long = idea + '🧩窗口'.repeat(250)
+  const long = idea + '🧩窗口'.repeat(1700)
   await put(file, long)
   const a = await connect()
   const page = await a.call('list', { query: '窗口' })
-  assert.equal(page.items.length, 3)
+  assert.equal(page.items.length, 5)
   assert(page.next)
   await assert.rejects(a.call('list', { query: '别的', cursor: page.next }), /cursor/)
   const first = await a.call('read', { ref: 'center' })

@@ -31,7 +31,8 @@ const tools = [{
     const key = resource.startsWith(prefix) ? resource.slice(prefix.length) : resource
     if (key === 'list') return { resources: Object.keys(documents) }
     if (!Object.hasOwn(documents, key)) throw new Error('Unknown resource. Read instructions for Weave guidance, or list for current resources.')
-    return pager.text(key, cursor, {}, documents[key])
+    const short = ['instructions', 'socratesX', 'engineeringX'].includes(key)
+    return pager.text(key, cursor, {}, documents[key], short ? 200 : undefined)
   },
 }, ...notes.definitions]
 const definitions = tools.map(({ name, description, parameters, mutation = false }) => {
