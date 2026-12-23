@@ -5,7 +5,7 @@
   "kind": "module",
   "lifecycle": "accepted",
   "created": "2026-10-07",
-  "updated": "2026-12-18T03:41:51.057Z",
+  "updated": "2026-12-23T17:10:12.506Z",
   "moduleState": "implemented",
   "parent": "note://d2499d5b-4ceb-4d46-aa3b-18e5c9b86034/6be08bc0-2ac5-4638-8263-cf9883c7cdae"
 }
@@ -25,13 +25,15 @@ Use scripts/sync-harness-rules.mjs with an explicit repository list. WorkflowX, 
 
 [Readiness review](../../../docs/reviews/workflowx-v2.md) findings are repaired and source regressions pass. Teammate files now use managed blocks; unmarked existing files require a merge and fail synchronization without being overwritten. Source rules and downstream integration pass independent local acceptance; exact revisions, historical evidence qualifications and the separate release/push boundary are recorded in the [agentX then JanusX adoption Task](tasks/sync-adopters.md).
 
-[README demonstration refresh](requirements/readme-demo.md) is required before final release after integration stabilizes.
+The [WorkflowX v2 demonstration](requirements/readme-demo.md) documents the previous workflow. Both READMEs link to the original animation and module diagram separately from the Weave MCP example.
 
 Tool-only clients use the `list` argument to discover the same portable resource names as clients supporting MCP resources. Literal Codex and Claude skill paths from the entry documents also resolve to their packaged originals. The connection instructions preserve existing project rules and host permissions and require an explicit capability check for delegated work.
 
-Public plugin metadata and installation guidance use https://github.com/TreeX-xx/Weave . The legacy harness profile keeps its published identity and digest. Source configuration alone does not prove the new repository has been uploaded or the plugin installed.
+Public plugin metadata and installation guidance use https://github.com/TreeX-xx/Weave . The legacy harness profile keeps its published identity and digest. The GitHub repository keeps ID 1436023407 after the rename from TreeX-xx/WorkFlowX. Local checkout paths can keep the old name.
 
 [Weave 3.0](../../../mcp/README.md) is the standalone development line. The stdio server is weave. It exposes weave_read for rules and weave_list, weave_get, weave_context, weave_init and weave_write for project knowledge. It delivers short instructions, topic maintenance guidance, a schema and on-demand engineering and Socratic methods. Ordinary conversations require no mode selection. The only project knowledge root is .weave/ in the active worktree. It holds module descriptions, topics and original materials. A query never creates this tree. Answers are paged and any local cache can be rebuilt. [Server](../../../mcp/server.mjs) · [Topic schema](../../../mcp/topic.schema.json) · [Index](../../../mcp/index.mjs)
+
+The [reconnect demo](../../../mcp/demo.mjs) in both READMEs runs the built stdio server in a disposable project. It opens a new connection to find a missing check, verifies a local function, inspects the proposed edit and reads back the saved result. Editing a declared input makes both results stale on the final read-only connection.
 
 Both the initialization text and the tool description name socratesX and engineeringX. Fetch the former for design discussion and challenges, the latter before multi-path, cross-module or risky work. Each fits one page so the decision boundary and self-review remain visible on first read. For authorized maintenance the implementation checklist calls for reading back actual evidence and progress or disclosing unsaved items. Simple edits still follow the short default. This routing depends on client and model behavior.
 

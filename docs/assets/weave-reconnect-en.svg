@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="506" viewBox="0 0 1200 506" role="img" aria-labelledby="title">
+<title id="title">Which reconnect case did we miss?</title>
+<style>
+  text {font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif}
+  .mono {font: 600 19px "SFMono-Regular", Consolas, "Liberation Mono", monospace}
+  .pulse {opacity:0}
+  @media (prefers-reduced-motion: no-preference) {
+    .pulse {animation: active 9s ease-in-out infinite}
+    .n1 {animation-delay:3s}
+    .n2 {animation-delay:6s}
+  }
+  @keyframes active {0%,33.33%,100% {opacity:0} 4%,29% {opacity:1}}
+</style>
+<rect width="1200" height="506" rx="28" fill="#102B32"/>
+<g transform="translate(42 28)" fill="none" stroke-linecap="round" stroke-width="6">
+  <path stroke="#87E4C4" d="M1 4Q13 39 24 18T47 4"/>
+  <path stroke="#FFCA85" d="M1 24Q13-11 24 10T47 24"/>
+</g>
+<text x="105" y="51" font-weight="700" font-size="27" fill="#F8F8EC">Weave</text>
+<text x="1157" y="50" text-anchor="end" class="mono" fill="#9DC5C8">.weave/network/reconnect.md</text>
+<text x="40" y="113" font-size="42" font-weight="650" fill="#F8F8EC">Which reconnect case did we miss?</text>
+<path d="M62 153H1156m-10-7 10 7-10 7" stroke="#548084" fill="none" stroke-width="2"/>
+<g transform="translate(40 182)">
+  <rect width="356" height="252" rx="20" fill="#FCFDF9"/>
+  <rect class="pulse n0" x="2" y="2" width="352" height="248" rx="18" stroke="#59DDB8" fill="none" stroke-width="4"/>
+  <text x="23" y="43" font-size="23" font-weight="650" fill="#152E34">A new session finds a gap</text>
+  <text x="23" y="76" font-size="20" fill="#506367">Access was revoked offline</text>
+  <path d="M23 99H333" stroke="#D6E0DE"/>
+  <text x="23" y="146" class="mono" fill="#264046">#resume</text>
+  <text x="23" y="207" class="mono" fill="#264046">#revoked</text>
+  <g transform="translate(192 120)">
+    <rect width="141" height="39" rx="10" fill="#D6F3E6"/>
+    <path d="M-6 0l4 4 8-9" transform="translate(21 20)" fill="none" stroke="#06664E" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+    <text class="mono" x="39" y="26" fill="#06664E">pass</text>
+  </g>
+  <g transform="translate(192 181)">
+    <rect width="141" height="39" rx="10" fill="#FFEDBD"/>
+    <path d="M-4 0h8" transform="translate(21 20)" fill="none" stroke="#815009" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+    <text class="mono" x="39" y="26" fill="#815009">untested</text>
+  </g>
+</g>
+<circle cx="62" cy="153" r="8" fill="#6ED9BA"/>
+<circle class="pulse n0" cx="62" cy="153" r="14" stroke="#6ED9BA" fill="none" stroke-width="2"/>
+<g transform="translate(422 182)">
+  <rect width="356" height="252" rx="20" fill="#FCFDF9"/>
+  <rect class="pulse n1" x="2" y="2" width="352" height="248" rx="18" stroke="#59DDB8" fill="none" stroke-width="4"/>
+  <text x="23" y="43" font-size="23" font-weight="650" fill="#152E34">Test and save the result</text>
+  <text x="23" y="76" font-size="20" fill="#506367">Confirm pairing is required</text>
+  <path d="M23 99H333" stroke="#D6E0DE"/>
+  <text x="23" y="146" class="mono" fill="#264046">#resume</text>
+  <text x="23" y="207" class="mono" fill="#264046">#revoked</text>
+  <g transform="translate(192 120)">
+    <rect width="141" height="39" rx="10" fill="#D6F3E6"/>
+    <path d="M-6 0l4 4 8-9" transform="translate(21 20)" fill="none" stroke="#06664E" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+    <text class="mono" x="39" y="26" fill="#06664E">pass</text>
+  </g>
+  <g transform="translate(192 181)">
+    <rect width="141" height="39" rx="10" fill="#D6F3E6"/>
+    <path d="M-6 0l4 4 8-9" transform="translate(21 20)" fill="none" stroke="#06664E" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+    <text class="mono" x="39" y="26" fill="#06664E">pass</text>
+  </g>
+</g>
+<circle cx="444" cy="153" r="8" fill="#6ED9BA"/>
+<circle class="pulse n1" cx="444" cy="153" r="14" stroke="#6ED9BA" fill="none" stroke-width="2"/>
+<g transform="translate(804 182)">
+  <rect width="356" height="252" rx="20" fill="#FCFDF9"/>
+  <rect class="pulse n2" x="2" y="2" width="352" height="248" rx="18" stroke="#59DDB8" fill="none" stroke-width="4"/>
+  <text x="23" y="43" font-size="23" font-weight="650" fill="#152E34">The source changes</text>
+  <text x="23" y="76" font-size="20" fill="#506367">Recheck both results</text>
+  <path d="M23 99H333" stroke="#D6E0DE"/>
+  <text x="23" y="146" class="mono" fill="#264046">#resume</text>
+  <text x="23" y="207" class="mono" fill="#264046">#revoked</text>
+  <g transform="translate(192 120)">
+    <rect width="141" height="39" rx="10" fill="#FFE0D7"/>
+    <path d="M5-3A6 6 0 1 0 5 3M5-8V-3H0" transform="translate(21 20)" fill="none" stroke="#9A331E" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+    <text class="mono" x="39" y="26" fill="#9A331E">stale</text>
+  </g>
+  <g transform="translate(192 181)">
+    <rect width="141" height="39" rx="10" fill="#FFE0D7"/>
+    <path d="M5-3A6 6 0 1 0 5 3M5-8V-3H0" transform="translate(21 20)" fill="none" stroke="#9A331E" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+    <text class="mono" x="39" y="26" fill="#9A331E">stale</text>
+  </g>
+</g>
+<circle cx="826" cy="153" r="8" fill="#6ED9BA"/>
+<circle class="pulse n2" cx="826" cy="153" r="14" stroke="#6ED9BA" fill="none" stroke-width="2"/>
+
+<text class="mono" fill="#A0E5D1" x="42" y="479">node mcp/demo.mjs</text>
+<text x="1157" y="478" text-anchor="end" font-size="19" fill="#C1D8DA">Sample project  ·  Three independent MCP connections</text>
+</svg>
