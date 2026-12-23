@@ -1,4 +1,4 @@
-name: Release WorkflowX MCP
+name: Release Weave MCP
 on:
   push:
     tags: ['mcp-v*']
@@ -13,18 +13,31 @@ jobs:
         with:
           node-version: '22'
       - name: Match the tag to the package
+        id: package
         run: |
           version=$(node --print 'require("./mcp/package.json").version')
           test "$GITHUB_REF_NAME" = "mcp-v$version"
+          if [[ "$version" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
       - run: node scripts/check-workflow-skills.mjs && npm ci --prefix mcp && npm run build --prefix mcp && npm test --prefix mcp
       - name: Publish immutable release assets
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" mcp/dist/workflowx-mcp.cjs mcp/dist/workflowx-mcp.cjs.gz mcp/dist/workflowx-release.json --verify-tag --generate-notes
+          PRERELEASE: ${{ steps.package.outputs.prerelease }}
+        run: |
+          flags=()
+          if [[ "$PRERELEASE" == true ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          gh release create "$GITHUB_REF_NAME" "${flags[@]}" mcp/dist/weave-mcp.cjs mcp/dist/weave-mcp.cjs.gz mcp/dist/weave-release.json --verify-tag --generate-notes
       - name: Notify JanusX of the published version
+        if: steps.package.outputs.prerelease == 'false'
         env:
           GH_TOKEN: ${{ secrets.JANUSX_SYNC_TOKEN }}
         run: |
           if [ -n "$GH_TOKEN" ]; then
-            gh api repos/TreeX-xx/JanusX/dispatches -f event_type=workflowx-release -f "client_payload[tag]=$GITHUB_REF_NAME"
+            gh api repos/TreeX-xx/JanusX/dispatches -f event_type=weave-release -f "client_payload[tag]=$GITHUB_REF_NAME"
           fi

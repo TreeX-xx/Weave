@@ -1,5 +1,5 @@
 ---
-description: xdo WorkflowX workflow
+description: xdo Weave workflow
 ---
 
 # /xdo

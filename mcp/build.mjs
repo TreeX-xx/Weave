@@ -6,42 +6,41 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'fflate'
-import { SUPPORTED_HARNESS_PROFILE } from '@janus-agent/harness-node'
-import { isDeepStrictEqual } from 'node:util'
 
 const directory = dirname(fileURLToPath(import.meta.url))
 const root = resolve(directory, '..')
 const output = resolve(process.argv[2] ?? join(directory, 'dist'))
 const read = path => readFile(join(root, path), 'utf8')
-const managed = JSON.parse(await read('scripts/sync-managed.json'))
 const { version } = JSON.parse(await read('mcp/package.json'))
-const standardText = (await read(managed.standard.manifest)).replace(/\r\n/g, '\n')
-const standard = JSON.parse(standardText)
-const skillDirs = managed.pairs.map(pair => pair.a).filter(path => path.startsWith('.codex/skills/') && path.endsWith('/SKILL.md')).map(dirname)
-const paths = execFileSync('git', ['ls-files', '-z', '--', ...skillDirs], { cwd: root, encoding: 'utf8' }).split('\0').filter(path => path.endsWith('.md'))
-const standardDir = dirname(managed.standard.manifest)
-const roleFiles = managed.pairs.filter(pair => pair.mode === 'blocks').flatMap(pair => [pair.a, pair.b])
-const files = [...new Set([...paths, ...managed.entries, ...roleFiles, ...standard.files.map(path => standardDir + '/' + path)])].sort()
-const documents = Object.create(null)
-for (const path of files) documents[path.replace(/^\.codex\/skills\//, 'skills/')] = (await read(path)).replace(/\r\n/g, '\n')
-const { profile } = JSON.parse(await read('.agents/harness.json'))
-if (!isDeepStrictEqual(profile, SUPPORTED_HARNESS_PROFILE) || profile.version !== standard.version
-  || profile.digest !== createHash('sha256').update(standardText).digest('hex')) throw new Error('Update the Note reader/writer for the pinned standard before releasing.')
-documents['profile.json'] = JSON.stringify(profile, null, 2)
+async function skill(name) {
+  const path = '/skills/' + name + '/SKILL.md'
+  const codex = await read('.codex' + path)
+  const claude = await read('.claude' + path)
+  if (codex !== claude) throw new Error('Managed skill differs: ' + name)
+  return codex.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim()
+}
+const documents = {
+  instructions: (await read('mcp/instructions.txt')).trim(),
+  engineeringX: (await skill('engineeringX')).split('## When applicable')[0].trim(),
+  socratesX: await skill('socratesX'),
+  knowledge: (await read('mcp/knowledge.md')).trim(),
+  'topic.schema.json': await read('mcp/topic.schema.json'),
+}
 const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
 const compiled = await build({ absWorkingDir: directory, entryPoints: ['server.mjs'], platform: 'node', target: 'node22', format: 'cjs',
-  bundle: true, minify: true, legalComments: 'eof', banner: { js: '/*\n' + (await read('LICENSE')).trim() + '\n\n' + (await read('mcp/vendor/LICENSE')).trim() + '\n*/' }, write: false, plugins: [{
-    name: 'workflowx-rules', setup(build) {
-      build.onResolve({ filter: /^workflowx:bundle$/ }, () => ({ path: 'rules', namespace: 'workflowx' }))
-      build.onLoad({ filter: /.*/, namespace: 'workflowx' }, () => ({ loader: 'json', contents: JSON.stringify({ version, documents }) }))
+  bundle: true, minify: true, legalComments: 'eof', banner: { js: '/*\n' + (await read('LICENSE')).trim() + '\n*/' }, write: false, plugins: [{
+    name: 'weave-rules', setup(build) {
+      build.onResolve({ filter: /^weave:bundle$/ }, () => ({ path: 'rules', namespace: 'weave' }))
+      build.onLoad({ filter: /.*/, namespace: 'weave' }, () => ({ loader: 'json', contents: JSON.stringify({ version, documents }) }))
     },
   }] })
 const artifact = compiled.outputFiles[0].contents
 // Pin the compressor as well as the bundler. System zlib embeds the build OS in the gzip header.
 const archive = gzipSync(artifact, { level: 9, mtime: 0 })
 const sha256 = createHash('sha256').update(archive).digest('hex')
+if (archive.byteLength > 4 * 1024 * 1024 || artifact.byteLength > 8 * 1024 * 1024) throw new Error('Artifact exceeds JanusX limits.')
 await mkdir(output, { recursive: true })
-await writeFile(join(output, 'workflowx-mcp.cjs'), artifact)
-await writeFile(join(output, 'workflowx-mcp.cjs.gz'), archive)
-await writeFile(join(output, 'workflowx-release.json'), JSON.stringify({ version, revision, sha256 }, null, 2) + '\n')
-console.log(`WorkflowX ${version} · ${Object.keys(documents).length} resources · ${sha256}`)
+await writeFile(join(output, 'weave-mcp.cjs'), artifact)
+await writeFile(join(output, 'weave-mcp.cjs.gz'), archive)
+await writeFile(join(output, 'weave-release.json'), JSON.stringify({ version, revision, sha256 }, null, 2) + '\n')
+console.log(`Weave ${version} · ${Object.keys(documents).length} resources · ${sha256}`)

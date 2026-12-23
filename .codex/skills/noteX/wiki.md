@@ -1,6 +1,6 @@
 # Shared wiki reads
 
-WorkflowX defines the read contract; agentX owns the common reader/index and JanusX consumes it. Engineering wiki opens original Notes. The derived index supplies module navigation, metadata/body/code-reference search, typed relations, Markdown references and scoped backlinks. It is rebuildable, never another authored source.
+Weave defines the read contract; agentX owns the common reader/index and JanusX consumes it. Engineering wiki opens original Notes. The derived index supplies module navigation, metadata/body/code-reference search, typed relations, Markdown references and scoped backlinks. It is rebuildable, never another authored source.
 
 Use full Note URIs with explicitly selected repository checkouts. Read module entry first, then necessary parent context and related topics. Query results carry source paths, raw-file SHA-256, coverage, limits and diagnostics. Read the actual target before relying on it. Missing, unavailable, ambiguous and stale sources are distinct.
 

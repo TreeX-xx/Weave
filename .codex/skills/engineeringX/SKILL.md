@@ -7,10 +7,10 @@ description: Lightweight implementation principles and self-review checklist for
 
 Use this checklist during implementation and self-review.
 
-1. **Scope.** Confirm the goal and clarify ambiguities that materially affect the result. Make the smallest change that fully solves the problem. Follow project patterns, naming, and tools, and tie each change to a requirement or necessary constraint.
-2. **Implementation.** Reuse existing modules and keep responsibilities clear. Split code when it clarifies ownership, isolates change, or removes meaningful duplication. Keep the execution path easy to follow and avoid speculative abstractions, state, configuration, and dependencies.
-3. **Tests.** Reuse existing coverage and extend existing test files where practical. Add tests only when requested, required by the project, or needed to catch a concrete regression that existing tests miss. Avoid duplicate cases and unnecessary fixtures or scaffolding. Use the fastest reliable check that proves the behavior. Reserve slow cases for required coverage or behavior that faster checks cannot verify.
-4. **Verification.** Review the diff for scope, boundary and failure handling, and stale imports, references, or configuration. Report actual checks with the target path, scope or count, command when applicable, and result. Distinguish manual review from machine evidence, label unrun checks `not-run`, and state unresolved gaps. Claim a pass only for a check that ran and passed.
+1. Check goals, project conventions, prior decisions and affected callers. Protect unrelated user edits. Clarify only material uncertainties. Do clear small edits directly.
+2. Fix the cause across all affected paths with the smallest complete change. Reuse existing modules, names and tools. Tie each edit to a requirement. Keep responsibilities clear. Avoid speculative abstractions, dependencies and unrelated cleanup.
+3. Run the fastest reliable checks for expected behavior, boundaries and failures. Extend existing tests for uncovered regressions or when required.
+4. Inspect the diff for scope, stale references, imports and configuration. Report commands, paths, scope and results. Separate manual review, unrun checks (`not-run`) and risks. When authorized, save changed decisions, progress and each verified outcome for matched requirements. Read back or report what remains unsaved. Never claim success without running the check.
 
 ## When applicable
 

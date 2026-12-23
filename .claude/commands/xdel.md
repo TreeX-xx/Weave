@@ -1,5 +1,5 @@
 ---
-description: xdel WorkflowX workflow
+description: xdel Weave workflow
 ---
 
 # /xdel
