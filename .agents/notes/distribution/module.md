@@ -5,7 +5,7 @@
   "kind": "module",
   "lifecycle": "accepted",
   "created": "2026-10-07",
-  "updated": "2026-12-23T17:10:12.506Z",
+  "updated": "2026-12-30T11:09:31.498Z",
   "moduleState": "implemented",
   "parent": "note://d2499d5b-4ceb-4d46-aa3b-18e5c9b86034/6be08bc0-2ac5-4638-8263-cf9883c7cdae"
 }
@@ -31,7 +31,7 @@ Tool-only clients use the `list` argument to discover the same portable resource
 
 Public plugin metadata and installation guidance use https://github.com/TreeX-xx/Weave . The legacy harness profile keeps its published identity and digest. The GitHub repository keeps ID 1436023407 after the rename from TreeX-xx/WorkFlowX. Local checkout paths can keep the old name.
 
-[Weave 3.0](../../../mcp/README.md) is the standalone development line. The stdio server is weave. It exposes weave_read for rules and weave_list, weave_get, weave_context, weave_init and weave_write for project knowledge. It delivers short instructions, topic maintenance guidance, a schema and on-demand engineering and Socratic methods. Ordinary conversations require no mode selection. The only project knowledge root is .weave/ in the active worktree. It holds module descriptions, topics and original materials. A query never creates this tree. Answers are paged and any local cache can be rebuilt. [Server](../../../mcp/server.mjs) · [Topic schema](../../../mcp/topic.schema.json) · [Index](../../../mcp/index.mjs)
+[Weave 3.0](../../../mcp/README.md) is the standalone MCP server. The stdio server is weave. It exposes weave_read for rules and weave_list, weave_get, weave_context, weave_init and weave_write for project knowledge. It delivers short instructions, topic maintenance guidance, a schema and on-demand engineering and Socratic methods. Ordinary conversations require no mode selection. The only project knowledge root is .weave/ in the active worktree. It holds module descriptions, topics and original materials. A query never creates this tree. Answers are paged and any local cache can be rebuilt. [Server](../../../mcp/server.mjs) · [Topic schema](../../../mcp/topic.schema.json) · [Index](../../../mcp/index.mjs)
 
 The [reconnect demo](../../../mcp/demo.mjs) in both READMEs runs the built stdio server in a disposable project. It opens a new connection to find a missing check, verifies a local function, inspects the proposed edit and reads back the saved result. Editing a declared input makes both results stale on the final read-only connection.
 
@@ -43,6 +43,6 @@ Delivery progress is independent of confirmation and check evidence. A changed p
 
 The [Blueprint projection](../../../mcp/blueprint.mjs) is an opt-in MCP resource on a connection bound to one worktree. WEAVE_BLUEPRINT=1 enables the index and full source reads for the visual workbench. Ordinary model connections retain the paged tool surface. The revision covers check status even when only an implementation file changed. Blueprint submits edits through the same read receipt, preview and commit path as a project assistant.
 
-The first planned stable tag is mcp-v3.0.0. The version in mcp/package.json must match the tag suffix. Prereleases are marked separately and skip the JanusX notification. The release archive uses a fixed gzip implementation and timestamp. The source revision, digest and executable size limits are checked at the packaging boundary. [Build](../../../mcp/build.mjs) · [Release](../../../.github/workflows/release-mcp.yml)
+The first stable tag for Weave 3 is mcp-v3.0.0. The version in mcp/package.json must match the tag suffix. Prereleases are marked separately and skip the JanusX notification. The release archive uses a fixed gzip implementation and timestamp. The source revision, digest and executable size limits are checked at the packaging boundary. [Build](../../../mcp/build.mjs) · [Release](../../../.github/workflows/release-mcp.yml)
 
 The Weave release contains weave-mcp.cjs, its gzip archive and weave-release.json. JanusX pins the build and uses official.weave. Clients must migrate launch arguments and preserve workspace, role and access settings before switching. The server refuses legacy scope variables to avoid broadening access. The older harness-note/2 documents and distribution tools remain separate from the MCP knowledge tree.

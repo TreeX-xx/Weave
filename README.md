@@ -8,7 +8,7 @@
 
 ## 运行演示
 
-在仓库根目录使用 Node.js 22.13 或更高版本。当前版本为 **3.0.0-alpha.8 开发版**。
+在仓库根目录使用 Node.js 22.13 或更高版本。当前版本为 [**3.0.0 正式版**](https://github.com/TreeX-xx/Weave/releases/tag/mcp-v3.0.0)。
 
 ```sh
 npm ci --prefix mcp

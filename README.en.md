@@ -8,7 +8,7 @@
 
 ## Run the demo
 
-Use Node.js 22.13 or later at the repository root. The current development build is **3.0.0-alpha.8**.
+Use Node.js 22.13 or later at the repository root. The current stable release is [**3.0.0**](https://github.com/TreeX-xx/Weave/releases/tag/mcp-v3.0.0).
 
 ```sh
 npm ci --prefix mcp
